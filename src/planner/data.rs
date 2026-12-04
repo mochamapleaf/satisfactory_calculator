@@ -316,6 +316,9 @@ pub struct Progression {
 pub struct Milestone {
     pub id: String,
     pub name: String,
+    /// Chinese name (tools/add_zh_names.py MILESTONE_ZH).
+    #[serde(default)]
+    pub name_zh: Option<String>,
     pub tier: u32,
     /// HUB freighter return time, s (the next milestone can be submitted after it).
     pub time: f64,
@@ -327,6 +330,8 @@ pub struct Milestone {
 pub struct MamNode {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub name_zh: Option<String>,
     pub time: f64,
     pub cost: Vec<(String, f64)>,
     pub recipes: Vec<String>,
@@ -336,6 +341,8 @@ pub struct MamNode {
 pub struct BuildingCost {
     pub recipe: String,
     pub name: String,
+    #[serde(default)]
+    pub name_zh: Option<String>,
     pub cost: Vec<(String, f64)>,
 }
 

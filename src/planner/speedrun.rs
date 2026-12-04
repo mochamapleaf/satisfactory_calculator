@@ -262,7 +262,7 @@ pub fn speedrun(data: &GameData, ss: &SpeedrunSettings) -> SpeedrunReport {
         ms.retain(|m| {
             let keep = useful(m);
             if !keep {
-                out.skipped.push(m.name.clone());
+                out.skipped.push(data.pick(&m.name, &m.name_zh).to_string());
             }
             keep
         });
@@ -329,7 +329,7 @@ pub fn speedrun(data: &GameData, ss: &SpeedrunSettings) -> SpeedrunReport {
     };
     for d in &defs {
         let (kind, id, name, tier, cost): (&str, String, String, u32, Vec<(String, f64)>) = match d {
-            StageDef::Milestone(m) => ("milestone", m.id.clone(), m.name.clone(), m.tier, m.cost.clone()),
+            StageDef::Milestone(m) => ("milestone", m.id.clone(), data.pick(&m.name, &m.name_zh).to_string(), m.tier, m.cost.clone()),
             StageDef::Phase(p) => (
                 "phase",
                 format!("phase-{}", p + 1),
@@ -437,7 +437,7 @@ pub fn speedrun(data: &GameData, ss: &SpeedrunSettings) -> SpeedrunReport {
                     building: data
                         .building(b)
                         .map(|x| data.pick(&x.name, &x.name_zh).to_string())
-                        .or_else(|| prog.building_costs.get(b).map(|c| c.name.clone()))
+                        .or_else(|| prog.building_costs.get(b).map(|c| data.pick(&c.name, &c.name_zh).to_string()))
                         .unwrap_or_else(|| b.clone()),
                     count: *n,
                 })
@@ -609,7 +609,7 @@ fn solve_stage(
                 supplies_used: p.supplied.iter().map(|l| (l.item.clone(), l.rate)).collect(),
                 made: s.targets.iter().filter(|t| t.item != super::ELECTRICITY).cloned().collect(),
                 research: research.iter().cloned().collect(),
-                research_names: prog.mam_nodes.iter().filter(|n| research.contains(&n.id)).map(|n| n.name.clone()).collect(),
+                research_names: prog.mam_nodes.iter().filter(|n| research.contains(&n.id)).map(|n| data.pick(&n.name, &n.name_zh).to_string()).collect(),
             });
         }
         last
