@@ -12,12 +12,31 @@ import { ICON_STYLES, iconStyleName, IconProvider, loadIconStyle, saveIconStyle,
 import { lang, setLang, t, type Lang } from './i18n'
 import { PRESETS } from './presets'
 
-// the map view (Satisfactory only) and its geo data load on first use
-const MapView = lazy(() => import('./MapView'))
-// the DSP galaxy tab (seed generator + its worker) loads on first use too
-const GalaxyTab = lazy(() => import('./Galaxy'))
-// the Satisfactory speedrun planner (memo step 17) loads on first use
-const SpeedrunTab = lazy(() => import('./Speedrun'))
+// A tab's code loads on first use. GitHub Pages sometimes answers 503 for a moment (seen 2026-12-04: the whole page
+// went blank), so a failed load is retried, and if it still fails the tab says so instead of the page going blank.
+function lazyTab<P>(load: () => Promise<{ default: React.ComponentType<P> }>) {
+  return lazy(async () => {
+    for (let i = 0; ; i++) {
+      try {
+        return await load()
+      } catch (err) {
+        if (i >= 2) {
+          const Failed = () => <p className="warn">{t('This tab could not be loaded (network error). ', '这个页面没能加载（网络错误）。')}
+            <button onClick={() => location.reload()}>{t('Reload the page', '重新加载页面')}</button></p>
+          console.error(err)
+          return { default: Failed as unknown as React.ComponentType<P> }
+        }
+        await new Promise(r => setTimeout(r, 1000 * (i + 1)))
+      }
+    }
+  })
+}
+// the map view (Satisfactory only) and its geo data
+const MapView = lazyTab(() => import('./MapView'))
+// the DSP galaxy tab (seed generator + its worker)
+const GalaxyTab = lazyTab(() => import('./Galaxy'))
+// the Satisfactory speedrun planner (memo step 17)
+const SpeedrunTab = lazyTab(() => import('./Speedrun'))
 
 type Tab = 'table' | 'flow' | 'graph' | 'values' | 'mixed' | 'galaxy' | 'map' | 'speedrun'
 const tabLabel = (id: Tab): string => ({ table: t('Plan', '规划'), flow: t('Item flow', '物流'), graph: t('Machine graph', '机器图'), values: t('Item values', '物品价值'), mixed: t('Mixed belts', '混带'), galaxy: t('Galaxy', '星区'), map: t('Map', '地图'), speedrun: t('Speedrun', '速通') })[id]
