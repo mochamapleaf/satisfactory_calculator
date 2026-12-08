@@ -689,7 +689,7 @@ pub fn lock_cost(data: &GameData, settings: &PlanSettings) -> Option<String> {
         parts.push((format!("{} MW", sg(dp, 1)), format!("电力 {} MW", sg(dp, 1))));
     }
     let rel = if best.objective.abs() > 1e-9 { (locked.objective - best.objective) / best.objective.abs() * 100.0 } else { 0.0 };
-    if rel < 0.05 && parts.is_empty() {
+    if rel.abs() < 0.05 && parts.is_empty() {
         return Some(data::tr(
             "Locked recipes cost nothing extra: the best plan uses them too.",
             "锁定的配方没有额外代价：最优方案也用它们。",
@@ -697,12 +697,14 @@ pub fn lock_cost(data: &GameData, settings: &PlanSettings) -> Option<String> {
     }
     let en: Vec<&str> = parts.iter().map(|p| p.0.as_str()).collect();
     let zh: Vec<&str> = parts.iter().map(|p| p.1.as_str()).collect();
+    // locking an alternate also switches it on, so the locked plan can beat the unlocked one
+    let (en_how, zh_how) = if rel >= 0.0 { ("worse", "高") } else { ("better", "低") };
     Some(data::tr(
         &format!(
-            "With these locks the plan scores {:.1}% worse on your optimisation goal than without. Changes: {}.",
-            rel.max(0.0), en.join(", ")
+            "With these locks the plan scores {:.1}% {en_how} on your optimisation goal than without. Changes: {}.",
+            rel.abs(), en.join(", ")
         ),
-        &format!("锁定配方后，按当前优化目标的总代价比不锁定高 {:.1}%。变化：{}。", rel.max(0.0), zh.join("，")),
+        &format!("锁定配方后，按当前优化目标的总代价比不锁定{zh_how} {:.1}%。变化：{}。", rel.abs(), zh.join("，")),
     ))
 }
 

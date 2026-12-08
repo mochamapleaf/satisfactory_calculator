@@ -1185,3 +1185,18 @@ fn mall_mode_sizes_inputs_for_the_hungriest_target() {
     s.mall = false;
     assert!(plan(&d, &s).mall.is_empty());
 }
+
+#[test]
+fn locking_an_alternate_can_beat_the_plan_without_it() {
+    // the lock switches the alternate on: the cost line must say "better", not "0.0% worse"
+    let d = data();
+    let mut s = settings(&[("Reinforced Iron Plate", 10.0), ("Rotor", 10.0)]);
+    s.integer = false;
+    s.recipe_cost = 1.5;
+    s.locked_recipes.push("Recipe_Alternate_AdheredIronPlate_C".into());
+    let d = d.with_game_mode(1.5, 1.0);
+    let p = plan(&d, &s);
+    let w = p.warnings.iter().find(|w| w.starts_with("With these locks")).expect("lock cost line");
+    assert!(w.contains("% better") || w.contains("% worse"), "{w}");
+    assert!(!w.contains(" 0.0% worse"), "{w}");
+}
