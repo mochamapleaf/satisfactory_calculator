@@ -10,10 +10,23 @@ const SubFactories = lazy(() => import('./SubFactories'))
 
 /** Copy the plan as a tab-separated table, or download it as CSV (memo step 28). */
 function ExportButtons({ table }: { table: () => Cell[][] }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => navigator.clipboard.writeText(delimited(table(), '	')).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
+  const [copied, setCopied] = useState<'' | 'ok' | 'fail'>('')
+  const flash = (v: 'ok' | 'fail') => { setCopied(v); setTimeout(() => setCopied(''), 2000) }
+  const copy = () => {
+    const text = delimited(table(), '	')
+    // browsers that refuse the clipboard API (permissions, embedded views) still allow execCommand
+    const legacy = () => {
+      const ta = document.createElement('textarea')
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
+      document.body.appendChild(ta); ta.select()
+      const ok = document.execCommand('copy'); ta.remove()
+      flash(ok ? 'ok' : 'fail')
+    }
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => flash('ok'), legacy)
+    else legacy()
+  }
   return <>
-    <button type="button" className="tabbtn" onClick={copy} title={t('Copy the plan as a table to paste into Excel or Google Sheets', '复制成表格，可粘贴到 Excel 或 Google 表格')}>{copied ? t('Copied', '已复制') : t('Copy table', '复制表格')}</button>
+    <button type="button" className="tabbtn" onClick={copy} title={t('Copy the plan as a table to paste into Excel or Google Sheets', '复制成表格，可粘贴到 Excel 或 Google 表格')}>{copied === 'ok' ? t('Copied', '已复制') : copied === 'fail' ? t('Copy failed: use Download CSV', '复制失败，请用下载 CSV') : t('Copy table', '复制表格')}</button>
     <button type="button" className="tabbtn" onClick={() => download('plan.csv', delimited(table(), ','))}>{t('Download CSV', '下载 CSV')}</button>
   </>
 }

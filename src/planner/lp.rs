@@ -949,8 +949,8 @@ fn finish(data: &GameData, s: &PlanSettings, inp: &Inputs, pt: &Point, integer: 
             .collect();
         if !at.is_empty() {
             plan.warnings.push(super::data::tr(
-                &format!("Uses all of the limit of {}: the plan works around it, so raising that limit may make it cheaper.", at.join(", ")),
-                &format!("{}用满了上限：方案在绕开它，放宽这个上限可能更省。", at.join("、")),
+                &format!("{} is at its limit: raising the limit may allow a cheaper plan.", at.join(", ")),
+                &format!("{}已用到上限；放宽上限可能得到更省的方案。", at.join("、")),
             ));
         }
     }

@@ -1146,7 +1146,7 @@ fn infeasible_plans_say_what_blocks_them() {
     s.integer = false;
     let p = plan(&d, &s);
     assert_eq!(p.status, Status::Optimal, "{:?}", p.warnings);
-    assert!(p.warnings.iter().any(|w| w.starts_with("Uses all of the limit of Iron Ore")), "{:?}", p.warnings);
+    assert!(p.warnings.iter().any(|w| w.starts_with("Iron Ore is at its limit")), "{:?}", p.warnings);
 }
 
 #[test]
