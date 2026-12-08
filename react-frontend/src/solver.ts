@@ -183,6 +183,9 @@ export interface Settings {
   max_columns?: number
   /** DSP mixed-belt tab (src/planner/mixed_belt.rs). Not part of the solve. */
   belt_layout: BeltLayoutSettings
+  /** Satisfactory 1.2 game modes chosen for a new save (memo step 22): recipe parts cost and power use. */
+  recipe_cost: number
+  power_cost: number
 }
 
 // ---- DSP mixed-belt (混带) layout, docs/research/dsp-mixed-belt/00-最终报告.md (src/planner/mixed_belt.rs)
@@ -354,6 +357,10 @@ const DEFAULT_TARGET: Record<Game, ItemRate> = {
   dsp: { item: 'electromagnetic-matrix', rate: 60 },
   factorio: { item: 'electronic-circuit', rate: 60 },
 }
+/** Options of the 1.2 game modes (satisfactory.wiki.gg "New game" §Cost Multipliers, 2026-12-08). */
+export const RECIPE_COST_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+export const POWER_COST_STEPS = [0.25, 0.5, 0.75, 1, 2, 5]
+
 export const defaultSettings = (game: Game = 'satisfactory'): Settings => ({
   game,
   targets: [DEFAULT_TARGET[game]],
@@ -398,6 +405,8 @@ export const defaultSettings = (game: Game = 'satisfactory'): Settings => ({
   machine_quality: 0,
   module_costs: [],
   belt_layout: defaultBeltLayout(),
+  recipe_cost: 1,
+  power_cost: 1,
 })
 
 let wasm: Promise<unknown> | null = null

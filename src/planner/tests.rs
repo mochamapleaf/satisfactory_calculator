@@ -1090,3 +1090,28 @@ fn tier_recipes_grow_with_the_tier() {
     assert!(!t2.iter().any(|r| r == "Recipe_Plastic_C"), "plastic is tier 5");
     assert!(recipes_up_to_tier(&d, 5).iter().any(|r| r == "Recipe_Plastic_C"));
 }
+
+#[test]
+fn game_mode_scales_recipe_parts_and_power() {
+    // memo step 22: Iron Plate = 3 ingots → 2 plates in 6 s (30 ingots/min); × 1.5 → 4.5 → 5 per craft
+    let d = data();
+    let m = d.with_game_mode(1.5, 2.0);
+    let r = m.recipe("Recipe_IronPlate_C").unwrap();
+    assert!((r.inputs[0].1 - 50.0).abs() < 1e-9, "{:?}", r.inputs);
+    assert_eq!(r.outputs, d.recipe("Recipe_IronPlate_C").unwrap().outputs);
+    // × 0.25: 0.75 → 1 (at least one), Screws 1 rod → 4 screws: 0.25 → 1
+    let q = d.with_game_mode(0.25, 1.0);
+    assert!((q.recipe("Recipe_IronPlate_C").unwrap().inputs[0].1 - 10.0).abs() < 1e-9);
+    // power: Constructor 4 MW → 8 MW, extractors doubled, generators' output unchanged
+    let b = |g: &GameData| g.buildings.iter().find(|b| b.id == "Desc_ConstructorMk1_C").unwrap().power;
+    assert_eq!(b(&m), 2.0 * b(&d));
+    let gen = |g: &GameData| g.recipes.iter().find(|r| r.generator).unwrap().outputs.clone();
+    assert_eq!(gen(&m), gen(&d));
+    // a plan under the modes: more ingots per plate and twice the power
+    let s = settings(&[("Desc_IronPlate_C", 20.0)]);
+    let (p0, p1) = (plan(&d, &s), plan(&m, &s));
+    let ore = |p: &Plan| p.raw.iter().find(|l| l.item == "Desc_OreIron_C").map(|l| l.rate).unwrap_or(0.0);
+    eprintln!("ore {} → {}, power {} → {}", ore(&p0), ore(&p1), p0.production_power, p1.production_power);
+    assert!(ore(&p1) > ore(&p0) * 1.5);
+    assert!(p1.production_power > p0.production_power * 1.5);
+}

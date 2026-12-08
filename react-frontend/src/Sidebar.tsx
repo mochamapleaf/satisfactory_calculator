@@ -4,7 +4,7 @@ import ItemPicker from './ItemPicker'
 import TimeInput from './TimeInput'
 import { elevatorTargets } from './presets'
 import { lang, t } from './i18n'
-import { DATASETS, defaultSettings, withDataset, dn, fmt, GENERATORS, itemName as qItemName, qualityNames, preset, qsplit, scarcity, withQ, type CostWeights, type Generator, type GameData, type ItemRate, type Objective, type Settings, type Engine } from './solver'
+import { DATASETS, POWER_COST_STEPS, RECIPE_COST_STEPS, defaultSettings, withDataset, dn, fmt, GENERATORS, itemName as qItemName, qualityNames, preset, qsplit, scarcity, withQ, type CostWeights, type Generator, type GameData, type ItemRate, type Objective, type Settings, type Engine } from './solver'
 
 interface Props {
   data: GameData
@@ -461,6 +461,19 @@ export default function Sidebar({ data, settings: s, setSettings }: Props) {
             : t('Continuous LP: fractional buildings (the old "solve, then round up" view).', '连续线性规划：建筑数可为小数（旧的“先求解、再向上取整”视图）。')}
         </p>
         {sf && <>
+        <div className="row small">
+          <span className="grow">{t('Recipe parts cost', '配方零件成本')}</span>
+          <select value={s.recipe_cost ?? 1} onChange={e => set({ recipe_cost: +e.target.value })} aria-label={t('Recipe parts cost multiplier', '配方零件成本倍率')}>
+            {RECIPE_COST_STEPS.map(v => <option key={v} value={v}>{v}×</option>)}
+          </select>
+        </div>
+        <div className="row small">
+          <span className="grow">{t('Power consumption', '耗电')}</span>
+          <select value={s.power_cost ?? 1} onChange={e => set({ power_cost: +e.target.value })} aria-label={t('Power consumption multiplier', '耗电倍率')}>
+            {POWER_COST_STEPS.map(v => <option key={v} value={v}>{v}×</option>)}
+          </select>
+        </div>
+        <p className="hint">{t('Game Modes chosen when the save was created (1.2). Recipe amounts round to whole items, as in game.', '建存档时选的游戏模式（1.2）。配方用量按游戏取整。')}</p>
         <div className="row">
           <span>{t('Max clock', '最大时钟')}</span>
           <input type="range" min={1} max={250} value={s.max_clock_percent} className="grow" aria-label={t('Max clock', '最大时钟')}

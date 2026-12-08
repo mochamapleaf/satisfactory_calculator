@@ -205,6 +205,11 @@ pub struct PlanSettings {
     /// Read leniently (`mixed_belt::lenient`): a bad number in the tab must not break the solve.
     #[serde(deserialize_with = "mixed_belt::lenient")]
     pub belt_layout: mixed_belt::BeltLayoutSettings,
+    /// Satisfactory 1.2 game mode "Recipe Parts Cost Multiplier" (0.25–2; 1 = normal), memo step 22.
+    /// Applied by `GameData::with_game_mode` before the solve.
+    pub recipe_cost: f64,
+    /// Satisfactory 1.2 game mode "Power Consumption Multiplier" (0.25–5; 1 = normal), memo step 22.
+    pub power_cost: f64,
 }
 
 impl Default for PlanSettings {
@@ -253,6 +258,8 @@ impl Default for PlanSettings {
             beacon_share: 1.0,
             module_costs: vec![],
             belt_layout: Default::default(),
+            recipe_cost: 1.0,
+            power_cost: 1.0,
         }
     }
 }

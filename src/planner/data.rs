@@ -444,6 +444,46 @@ impl GameData {
     pub fn for_set(game: &str, dataset: &str) -> Self {
         Self::from_json(embedded_set(game, dataset)).expect("embedded game data is valid")
     }
+    /// Satisfactory 1.2 game modes (memo step 22). Source: satisfactory.wiki.gg "New game" §Cost Multipliers,
+    /// read 2026-12-08: "Recipe Parts Cost Multiplier" (0.25–2) scales the parts cost of each recipe, "values
+    /// are rounded up or down to next whole number"; "Power Consumption Multiplier" (0.25–5) "is applied to
+    /// every building and machine production power consumption".
+    /// Here: machine recipe inputs per craft × `parts`, solids rounded to whole items, at least 1 (MINE: the
+    /// wiki does not say what 1 × 0.25 becomes); fluids not rounded; outputs unchanged; generator fuel burns
+    /// unchanged (not recipes in game). Power: production buildings, variable-power recipes and extractors ×
+    /// `power`; generator output unchanged.
+    pub fn with_game_mode(&self, parts: f64, power: f64) -> GameData {
+        let mut d = self.clone();
+        if (parts - 1.0).abs() > 1e-9 {
+            let liquid: std::collections::HashSet<String> = d.items.iter().filter(|i| i.liquid).map(|i| i.id.clone()).collect();
+            for r in d.recipes.iter_mut().filter(|r| !r.generator && r.time > 0.0) {
+                let crafts = 60.0 / r.time; // crafts per minute at 100 %
+                for (i, q) in r.inputs.iter_mut() {
+                    let per = *q / crafts * parts;
+                    let per = if liquid.contains(i) { per } else { per.round().max(1.0) };
+                    *q = per * crafts;
+                }
+            }
+        }
+        if (power - 1.0).abs() > 1e-9 {
+            for b in d.buildings.iter_mut() {
+                b.power *= power;
+            }
+            for r in d.recipes.iter_mut() {
+                if let Some(p) = r.power.as_mut() {
+                    *p *= power;
+                }
+                if let Some((a, b)) = r.power_range.as_mut() {
+                    *a *= power;
+                    *b *= power;
+                }
+            }
+            for res in d.resources.iter_mut() {
+                res.extractor_power *= power;
+            }
+        }
+        d
+    }
     /// Display name of an item id, with its quality for `x@q` ids ("Iron gear wheel ★legendary").
     pub fn item_name(&self, id: &str) -> String {
         if let Some(ore) = id.strip_suffix(VEIN) {

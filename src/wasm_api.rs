@@ -21,6 +21,27 @@ fn data(game: &str, dataset: &str) -> &'static GameData {
     cell.get_or_init(|| GameData::for_set(game, dataset))
 }
 
+/// The data a plan solves on: the embedded data, or (Satisfactory 1.2 game modes, memo step 22) a copy with
+/// recipe parts and power scaled. Copies are kept for the page's lifetime (at most 8 × 6 settings).
+fn plan_data(s: &PlanSettings) -> &'static GameData {
+    let base = data(&s.game, &s.dataset);
+    let (c, p) = (s.recipe_cost, s.power_cost);
+    let sf = s.game.is_empty() || s.game == "satisfactory";
+    let normal = (c - 1.0).abs() < 1e-9 && (p - 1.0).abs() < 1e-9;
+    if !sf || normal || !(c > 0.0 && p > 0.0) {
+        return base;
+    }
+    static MODES: std::sync::Mutex<Vec<((u64, u64), &'static GameData)>> = std::sync::Mutex::new(Vec::new());
+    let key = (c.to_bits(), p.to_bits());
+    let mut m = MODES.lock().unwrap();
+    if let Some((_, d)) = m.iter().find(|(k, _)| *k == key) {
+        return d;
+    }
+    let d: &'static GameData = Box::leak(Box::new(base.with_game_mode(c, p)));
+    m.push((key, d));
+    d
+}
+
 /// The embedded game data (items, recipes, buildings, resources, effects) as JSON.
 /// `dataset` picks a Factorio data set ("2.0", "2x1", "2q1", "spa"; "" = default).
 #[wasm_bindgen]
@@ -46,7 +67,7 @@ pub fn solve_json(settings_json: &str) -> String {
                 .to_string()
         }
     };
-    serde_json::to_string(&planner::plan(data(&settings.game, &settings.dataset), &settings)).unwrap()
+    serde_json::to_string(&planner::plan(plan_data(&settings), &settings)).unwrap()
 }
 
 // ---- stepped whole-building solve (report §6 step 3): the worker calls `solve_start`, then
@@ -69,7 +90,7 @@ thread_local! {
 fn finish(mut p: planner::Plan) -> planner::Plan {
     ASKED.with(|a| {
         if let Some(s) = a.borrow().as_ref() {
-            planner::finish_power(data(&s.game, &s.dataset), s, &mut p);
+            planner::finish_power(plan_data(s), s, &mut p);
             planner::finish_max_output(s, SCALE.with(|c| c.get()), &mut p);
         }
     });
@@ -113,12 +134,12 @@ pub fn solve_start(settings_json: &str) -> String {
     // max output with budgets may need several whole-building solves at smaller scales (planner::plan
     // steps down): solve it in one go, without streaming
     if settings.max_output && (settings.somersloop_budget.is_some() || settings.shard_budget.is_some()) {
-        let p = planner::plan(data(&settings.game, &settings.dataset), &settings);
+        let p = planner::plan(plan_data(&settings), &settings);
         return serde_json::json!({"done": true, "plan": p}).to_string();
     }
-    let (settings, scale) = planner::prepared_settings(data(&settings.game, &settings.dataset), &settings);
+    let (settings, scale) = planner::prepared_settings(plan_data(&settings), &settings);
     SCALE.with(|c| c.set(scale));
-    match planner::lp::start(data(&settings.game, &settings.dataset), &settings) {
+    match planner::lp::start(plan_data(&settings), &settings) {
         planner::lp::Start::Done(p) => serde_json::json!({"done": true, "plan": finish(p)}).to_string(),
         planner::lp::Start::Running(run) => {
             let out = update(&run, None);
@@ -228,7 +249,7 @@ pub fn mixed_belt_json(settings_json: &str, plan_json: &str) -> String {
         Ok(p) => p,
         Err(e) => return serde_json::json!({"error": format!("bad plan: {e}")}).to_string(),
     };
-    let rep = planner::mixed_belt::layout_for_plan(&plan, data(&settings.game, &settings.dataset), &settings);
+    let rep = planner::mixed_belt::layout_for_plan(&plan, plan_data(&settings), &settings);
     serde_json::to_string(&rep).unwrap()
 }
 
