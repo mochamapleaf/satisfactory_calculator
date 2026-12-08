@@ -1,9 +1,22 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Icon, RemoveMark } from './Icon'
 import { t, trWarn } from './i18n'
 import { carrier, dn, fmt, isLiquid, itemName, qsplit, qualityNames, type GameData, type MachineGroup, type Plan, type PlanRecipe, type RateLine, type Settings } from './solver'
 
+import { delimited, download, type Cell } from './planExport'
+
 const BuildProgress = lazy(() => import('./BuildProgress'))
+const SubFactories = lazy(() => import('./SubFactories'))
+
+/** Copy the plan as a tab-separated table, or download it as CSV (memo step 28). */
+function ExportButtons({ table }: { table: () => Cell[][] }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => navigator.clipboard.writeText(delimited(table(), '	')).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
+  return <>
+    <button type="button" className="tabbtn" onClick={copy} title={t('Copy the plan as a table to paste into Excel or Google Sheets', '复制成表格，可粘贴到 Excel 或 Google 表格')}>{copied ? t('Copied', '已复制') : t('Copy table', '复制表格')}</button>
+    <button type="button" className="tabbtn" onClick={() => download('plan.csv', delimited(table(), ','))}>{t('Download CSV', '下载 CSV')}</button>
+  </>
+}
 
 /** CPU time per tick: µs, or ms from 1000 µs. */
 const fmtUs = (us: number) => (us >= 1000 ? `${fmt(us / 1000, 1)} ms` : `${fmt(us, us < 10 ? 1 : 0)} µs`)
@@ -61,6 +74,38 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
       else recipe_clocks[rid] = +v
       return { ...x, recipe_clocks }
     })
+  // lock a recipe for its main product (memo step 26); '' = let the solver choose
+  const mainOf = (rid: string) => recipeById.get(rid)?.out[0]?.[0]
+  const choices = (item: string | undefined) => (item ? data.recipes.filter(x => x.out[0]?.[0] === item && !x.id.startsWith('Generator_')) : [])
+  const setLock = (item: string, rid: string) =>
+    setSettings(x => ({ ...x, locked_recipes: [...(x.locked_recipes ?? []).filter(id => mainOf(id) !== item), ...(rid ? [rid] : [])] }))
+  const lockSelect = (r: PlanRecipe) => {
+    const item = mainOf(r.id)
+    const c = choices(item)
+    if (plan.quality || !item || c.length < 2) return null
+    const locked = (s.locked_recipes ?? []).find(id => mainOf(id) === item) ?? ''
+    return <select className="clocksel" value={locked} onChange={e => setLock(item, e.target.value)}
+      aria-label={t(`Recipe for ${itemName(data, item)}`, `${itemName(data, item)} 用哪个配方`)}
+      title={t('Lock the recipe for this product; the cost against the best plan is shown above the table', '锁定这个产物用的配方；和最优方案相比多花多少写在表格上方')}>
+      <option value="">{t('Best recipe (solver picks)', '自动选最优配方')}</option>
+      {c.map(x => <option key={x.id} value={x.id}>{t('Lock: ', '锁定：')}{dn(x, data.game, x.name)}{x.alt ? t(' (alt)', '（替代）') : ''}</option>)}
+    </select>
+  }
+  // the plan as a spreadsheet (memo step 28): recipes, raw resources, outputs, build materials
+  const table = (): Cell[][] => {
+    const lines = (ls: RateLine[]) => ls.map(l => `${fmt(l.rate)} ${itemName(data, l.item)}`).join('; ')
+    const rows: Cell[][] = [[t('Recipe', '配方'), t('Building', '建筑'), t('Buildings', '建筑数'), t('Clock', '时钟'), 'MW', t('In (/min)', '输入 (/min)'), t('Out (/min)', '输出 (/min)')]]
+    for (const r of plan.recipes) rows.push([rn(r), bld(r.building), r.machines, r.groups.map(groupText).join('; '), r.power, lines(r.inputs), lines(r.outputs)])
+    rows.push([], [t('Raw resources', '原矿'), '/min'])
+    for (const l of plan.raw) rows.push([itemName(data, l.item), l.rate])
+    rows.push([], [t('Outputs', '产出'), '/min'])
+    for (const l of plan.targets) rows.push([itemName(data, l.item), l.rate])
+    if (plan.build_materials?.length) {
+      rows.push([], [t('Build materials', '建造材料'), t('count', '数量')])
+      for (const l of plan.build_materials) rows.push([itemName(data, l.item), l.rate])
+    }
+    return rows
+  }
   const CLOCKS = [25, 50, 75, 100, 150, 200, 250]
   // quality plans: the normal-tier row excludes only that tier ("id@0"); the bare id would drop every tier
   const exclude = (rid: string) => {
@@ -159,12 +204,27 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
       {/* the time-limit warning is shown above the tabs with retry controls */}
       {plan.warnings.filter(w => !(s.integer && w.startsWith('Time limit reached'))).map(w => <p className="warn" key={w}>{trWarn(w)}</p>)}
 
+      {(plan.mall?.length ?? 0) > 0 && <>
+        <h3>{t('Mall inputs (one target at a time)', '商场原料（一次造一种）')}</h3>
+        <div className="tablewrap"><table>
+          <thead><tr><th>{t('Input', '原料')}</th><th className="num">{t('Needed (/min)', '需要 (/min)')}</th><th>{t('Most needed by', '需求最大的目标')}</th><th className="num">{t('All at once', '同时造全部')}</th></tr></thead>
+          <tbody>{plan.mall!.map(l => <tr key={l.item}>
+            <td>{l.item !== 'Electricity' && <Icon id={l.item} />}{l.item === 'Electricity' ? t('Power (MW)', '电力 (MW)') : itemName(data, l.item)}</td>
+            <td className="num">{fmt(l.rate)}</td><td><Icon id={l.by} />{itemName(data, l.by)}</td><td className="num muted">{fmt(l.sum)}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <p className="hint">{t('The machines below make every target; while only one runs, these inputs are enough.', '下面的机器能做全部目标；同一时间只开一种时，这些原料就够了。')}</p>
+      </>}
+
       <h3>{t('Buildings', '建筑')}</h3>
       <ul className="chips">
         {[...byBuilding].map(([b, n]) => <li key={b}><Icon id={bid(b)} size={18} /><b>{n}×</b> {bld(b)}</li>)}
       </ul>
 
-      <h3>{t('Recipes', '配方')}</h3>
+      <div className="row">
+        <h3 className="grow">{t('Recipes', '配方')}</h3>
+        <ExportButtons table={table} />
+      </div>
       <div className="tablewrap">
         <table>
           <thead>
@@ -173,7 +233,7 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
           <tbody>
             {rowGroups.map(g => g.length > 1 ? sharedRow(g) : [g[0]].map(r => (
               <tr key={r.id + '#' + r.mode}>
-                <td><Icon id={r.outputs[0]?.item} />{rn(r)}{r.alt && <span className="tag">{t('alt', '替代')}</span>}{r.mode_label && <div className="muted small">{r.mode_label}</div>}</td>
+                <td><Icon id={r.outputs[0]?.item} />{rn(r)}{r.alt && <span className="tag">{t('alt', '替代')}</span>}{r.mode_label && <div className="muted small">{r.mode_label}</div>}{lockSelect(r)}</td>
                 <td><Icon id={bid(r.building)} />{bld(r.building)}</td>
                 <td className="num" title={t(`work = ${fmt(r.throughput, 4)} machines at 100 %`, `工作量 = ${fmt(r.throughput, 4)} 台机器（100 %）`)}>
                   {plan.quality && r.group_machines
@@ -258,6 +318,8 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
           <p className="hint">{t('Parts to place every machine and extractor once (Miner Mk.3 on normal nodes; belts, pipes and poles not counted).', '把所有机器和采矿设备各摆一次所需的零件（采矿机按三级、普通矿点；传送带、管道和电线杆不计）。')}</p>
         </div>}
       </div>
+      {!plan.quality && <Suspense fallback={null}><SubFactories data={data} plan={plan} settings={s} setSettings={setSettings}
+        recipeName={id => { const r = plan.recipes.find(x => x.id === id); return r ? rn(r) : id }} buildingName={bld} buildingIcon={bid} /></Suspense>}
       {data.game === 'satisfactory' && <Suspense fallback={null}><BuildProgress data={data} plan={plan} /></Suspense>}
     </div>
   )

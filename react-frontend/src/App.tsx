@@ -89,6 +89,7 @@ export default function App() {
   // the mixed-belt tab's settings are not part of the solve: changing them only re-runs the layout
   const solveSettings: Partial<Settings> = { ...settings }
   delete solveSettings.belt_layout
+  delete solveSettings.sub_factories // display only (memo step 27)
   const key = JSON.stringify(solveSettings)
   const modelKey = JSON.stringify({ ...solveSettings, time_limit_ms: 0, engine: 'auto' })
   const [big, setBig] = useState<{ columns: number; rows: number; key: string } | null>(null)

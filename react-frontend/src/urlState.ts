@@ -25,6 +25,7 @@ function sanitize(def: Settings, raw: Record<string, unknown>): Record<string, u
     } else if (isRecord(d)) {
       if (!isRecord(v)) continue
       if (k === 'cost' || k === 'belt_layout') { out[k] = v; continue } // merged with the defaults below
+      if (k === 'sub_factories') { out[k] = Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string')); continue }
       out[k] = Object.fromEntries(Object.entries(v).filter(([, x]) => x === null || (typeof x === 'number' && Number.isFinite(x))))
     } else if (typeof d === 'number') {
       if (typeof v === 'number' && Number.isFinite(v)) out[k] = v

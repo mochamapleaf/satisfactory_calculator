@@ -1115,3 +1115,71 @@ fn game_mode_scales_recipe_parts_and_power() {
     assert!(ore(&p1) > ore(&p0) * 1.5);
     assert!(p1.production_power > p0.production_power * 1.5);
 }
+
+#[test]
+fn infeasible_plans_say_what_blocks_them() {
+    // memo step 25: name the limit (what the plan needs, whether raising it alone is enough, how
+    // much fits) or the recipe that is switched off
+    let d = data();
+    let mut s = settings(&[("Reinforced Iron Plate", 60.0)]);
+    s.resource_limits.insert("Desc_OreIron_C".into(), Some(100.0));
+    let p = plan(&d, &s);
+    assert_eq!(p.status, Status::Infeasible);
+    let w = p.warnings.join("\n");
+    assert!(w.contains("Resource limits too low: Iron Ore (needs about"), "{w}");
+    assert!(w.contains("limit 100/min"), "{w}");
+    assert!(w.contains("Raising the limit of Iron Ore alone is enough."), "{w}");
+    assert!(w.contains("% of the targets can be made"), "{w}");
+
+    let mut s = settings(&[("Iron Plate", 30.0)]);
+    s.disabled_recipes.push("Recipe_IronPlate_C".into());
+    let p = plan(&d, &s);
+    assert_eq!(p.status, Status::Infeasible);
+    let w = p.warnings.join("\n");
+    assert!(w.contains("A recipe it needs is switched off:"), "{w}");
+
+    // a plan that uses a whole limit says so
+    let mut s = settings(&[("Iron Plate", 30.0)]);
+    s.resource_limits.insert("Desc_OreIron_C".into(), Some(45.0));
+    s.integer = false;
+    let p = plan(&d, &s);
+    assert_eq!(p.status, Status::Optimal, "{:?}", p.warnings);
+    assert!(p.warnings.iter().any(|w| w.starts_with("Uses all of the limit of Iron Ore")), "{:?}", p.warnings);
+}
+
+#[test]
+fn locked_recipe_is_used_and_its_cost_shown() {
+    // memo step 26: a locked recipe is the only one for its product, alternates included
+    let d = data();
+    let mut s = settings(&[("Reinforced Iron Plate", 10.0)]);
+    s.integer = false;
+    s.locked_recipes.push("Recipe_Alternate_AdheredIronPlate_C".into());
+    let p = plan(&d, &s);
+    assert_eq!(p.status, Status::Optimal, "{:?}", p.warnings);
+    assert!(p.recipes.iter().any(|r| r.id == "Recipe_Alternate_AdheredIronPlate_C"));
+    assert!(!p.recipes.iter().any(|r| r.id == "Recipe_IronPlateReinforced_C"));
+    assert!(p.warnings.iter().any(|w| w.starts_with("Locked recipes cost ") && w.contains("% more than the best plan")), "{:?}", p.warnings);
+    // locking the recipe the best plan uses anyway costs nothing
+    s.locked_recipes = vec!["Recipe_IronPlateReinforced_C".into()];
+    let p = plan(&d, &s);
+    assert!(p.warnings.iter().any(|w| w.starts_with("Locked recipes cost nothing extra")), "{:?}", p.warnings);
+}
+
+#[test]
+fn mall_mode_sizes_inputs_for_the_hungriest_target() {
+    // memo step 29: targets made one at a time; each input is the largest single-target need
+    let d = data();
+    let mut s = settings(&[("Iron Plate", 30.0), ("Iron Rod", 15.0)]);
+    s.integer = false;
+    s.mall = true;
+    let p = plan(&d, &s);
+    assert_eq!(p.status, Status::Optimal, "{:?}", p.warnings);
+    let ore = p.mall.iter().find(|l| l.item == "Desc_OreIron_C").expect("iron ore line");
+    // 30 plates need 45 ore, 15 rods need 15 ore: the mall feeds 45, the sum would be 60
+    assert!(close(ore.rate, 45.0), "{ore:?}");
+    assert_eq!(ore.by, "Desc_IronPlate_C");
+    assert!(close(ore.sum, 60.0), "{ore:?}");
+    assert!(close(lp::raw_map(&p)["Desc_OreIron_C"], 60.0));
+    s.mall = false;
+    assert!(plan(&d, &s).mall.is_empty());
+}

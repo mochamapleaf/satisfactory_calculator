@@ -10,7 +10,7 @@
     "build:all": "npm run build:wasm && npm run build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:geo": "node --test src/geo/geo.test.ts src/saveProgress.test.ts"
+    "test:geo": "node --test src/geo/geo.test.ts src/saveProgress.test.ts src/planExport.test.ts src/factorySplit.test.ts"
   },
   "dependencies": {
     "@dagrejs/dagre": "^1.1.8",

@@ -119,6 +119,9 @@ pub struct PlanSettings {
     /// Max-output mode (memo step 8): the targets are a ratio; plan the largest multiple of it that the
     /// resource limits allow (found on the continuous LP, then solved as asked).
     pub max_output: bool,
+    /// Mall mode (memo step 29, FactorioLab #1535): the targets are made one at a time, so each input
+    /// is sized for the target that needs the most of it (`Plan::mall`), not for their sum.
+    pub mall: bool,
     /// Factorio quality plans: mining drills with quality modules reroll ore into higher tiers (memo step 15).
     pub quality_mining: bool,
     /// Interface language for names in the plan: "zh" | "en" | "" (game default: Chinese for DSP).
@@ -143,6 +146,9 @@ pub struct PlanSettings {
     /// Satisfactory: highest clock per recipe id, percent (1–250), overriding `max_clock_percent`
     /// for that recipe (memo step 8: 按配方单独设置超频). Below 100 the recipe is held underclocked.
     pub recipe_clocks: HashMap<String, f64>,
+    /// Recipes locked by the user (memo step 26): each is the only recipe allowed for its main product
+    /// (other recipes with that first output are switched off; an alternate is switched on).
+    pub locked_recipes: Vec<String>,
     /// Somersloops per recipe id (clamped to the building's slots); fixes that recipe.
     pub somersloops: HashMap<String, u32>,
     /// Let the solver place Somersloops on recipes not fixed in `somersloops`.
@@ -218,6 +224,7 @@ impl Default for PlanSettings {
             game: "satisfactory".into(),
             self_power: false,
             max_output: false,
+            mall: false,
             quality_mining: false,
             lang: String::new(),
             targets: vec![],
@@ -231,6 +238,7 @@ impl Default for PlanSettings {
             allow_ore_conversion: false,
             max_clock_percent: 100.0,
             recipe_clocks: HashMap::new(),
+            locked_recipes: vec![],
             somersloops: HashMap::new(),
             auto_somersloops: false,
             somersloop_budget: None,
@@ -430,6 +438,21 @@ pub struct Plan {
     /// Satisfactory: the parts to build every machine and extractor of the plan (memo step 8, 建造材料成本).
     #[serde(default)]
     pub build_materials: Vec<RateLine>,
+    /// Mall mode: per input (raw resource or supplied item, and power as "Electricity" MW) the most
+    /// any single target needs, and that target.
+    #[serde(default)]
+    pub mall: Vec<MallLine>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MallLine {
+    pub item: String,
+    pub name: String,
+    pub rate: f64,
+    /// The target item that needs `rate`.
+    pub by: String,
+    /// What all targets together need (the normal plan's rate, from the continuous plans).
+    pub sum: f64,
 }
 
 pub const ELECTRICITY: &str = "Electricity";
@@ -437,7 +460,7 @@ pub const ELECTRICITY: &str = "Electricity";
 /// Self-powered plans (memo step 8): the LP puts the plan's own draw on the Electricity row
 /// (`lp.rs`), so Electricity must be among the items: add it as a target of the rate asked (0 if none).
 pub fn self_powered_settings(data: &GameData, settings: &PlanSettings) -> PlanSettings {
-    let mut out = settings.clone();
+    let mut out = apply_locks(data, settings);
     if settings.self_power && data.item(ELECTRICITY).is_some() && !settings.targets.iter().any(|t| t.item == ELECTRICITY) {
         out.targets.push(ItemRate { item: ELECTRICITY.into(), rate: 0.0 });
     }
@@ -459,7 +482,7 @@ pub fn max_output_scale(data: &GameData, settings: &PlanSettings) -> Option<f64>
     let ok = |s: f64| {
         let mut x = lp.clone();
         x.targets.iter_mut().filter(|t| t.item != ELECTRICITY || settings.targets.iter().any(|u| u.item == ELECTRICITY)).for_each(|t| t.rate *= s);
-        lp::solve(data, &x).status == Status::Optimal
+        lp::solve_quiet(data, &x).status == Status::Optimal
     };
     if !ok(1e-6) {
         // not plannable at all (a disabled recipe, too large, …): no scaling, so the normal solve reports why
@@ -517,12 +540,14 @@ pub fn plan(data: &GameData, settings: &PlanSettings) -> Plan {
                 t.rate *= 0.9;
             }
             s = x;
-            p = lp::solve(data, &s);
+            p = lp::solve_quiet(data, &s);
         }
         scale = Some(k * f);
     }
     finish_power(data, settings, &mut p);
     finish_max_output(settings, scale, &mut p);
+    p.warnings.extend(lock_cost(data, settings));
+    p.mall = mall_lines(data, settings);
     p
 }
 
@@ -601,4 +626,125 @@ pub fn finish_power(data: &GameData, settings: &PlanSettings, p: &mut Plan) {
     if !waste.is_empty() {
         p.warnings.push(format!("Nuclear waste left over ({}): it cannot be sunk; store it or process it (Plutonium / Ficsonium chain).", waste.join(", ")));
     }
+}
+
+/// Locked recipes (memo step 26): switch off every other recipe whose main product is the locked
+/// recipe's main product, and switch the locked one on (alternate enabled, not disabled).
+pub fn apply_locks(data: &GameData, settings: &PlanSettings) -> PlanSettings {
+    let mut out = settings.clone();
+    for id in &settings.locked_recipes {
+        let Some(r) = data.recipe(id) else { continue };
+        let Some(main) = r.outputs.first().map(|o| o.0.clone()) else { continue };
+        out.disabled_recipes.retain(|x| x != id);
+        if r.alt && !out.enabled_alternates.contains(id) {
+            out.enabled_alternates.push(id.clone());
+        }
+        for o in data.recipes.iter().filter(|o| o.id != *id && o.outputs.first().is_some_and(|x| x.0 == main)) {
+            if !settings.locked_recipes.contains(&o.id) && !out.disabled_recipes.contains(&o.id) {
+                out.disabled_recipes.push(o.id.clone());
+            }
+        }
+    }
+    out
+}
+
+/// What the locked recipes cost (memo step 26): the continuous plan with the locks against the one
+/// without, in buildings, raw resources and power. None without locks or when either has no plan.
+pub fn lock_cost(data: &GameData, settings: &PlanSettings) -> Option<String> {
+    if settings.locked_recipes.is_empty() {
+        return None;
+    }
+    let lp_of = |s: &PlanSettings| {
+        let mut s = s.clone();
+        s.max_output = false;
+        let mut x = prepared_settings(data, &s).0;
+        x.integer = false;
+        let p = lp::solve_quiet(data, &x);
+        (p.status == Status::Optimal).then_some(p)
+    };
+    let locked = lp_of(settings)?;
+    let mut free = settings.clone();
+    free.locked_recipes.clear();
+    let best = lp_of(&free)?;
+    let machines = |p: &Plan| p.recipes.iter().filter(|r| !r.id.starts_with("Generator_")).map(|r| r.machines).sum::<f64>();
+    let mw = |p: &Plan| p.production_power + p.extraction_power;
+    let mut raw: BTreeMap<String, (String, f64)> = BTreeMap::new();
+    for l in &locked.raw {
+        raw.entry(l.item.clone()).or_insert((l.name.clone(), 0.0)).1 += l.rate;
+    }
+    for l in &best.raw {
+        raw.entry(l.item.clone()).or_insert((l.name.clone(), 0.0)).1 -= l.rate;
+    }
+    let sg = |v: f64, dig: usize| format!("{}{:.*}", if v >= 0.0 { "+" } else { "−" }, dig, v.abs());
+    let mut parts: Vec<(String, String)> = Vec::new();
+    let dm = machines(&locked) - machines(&best);
+    if dm.abs() > 0.05 {
+        parts.push((format!("{} machines", sg(dm, 1)), format!("机器 {} 台", sg(dm, 1))));
+    }
+    for (name, d) in raw.values().filter(|(_, d)| d.abs() > 0.05) {
+        parts.push((format!("{name} {}/min", sg(*d, 1)), format!("{name} {}/分钟", sg(*d, 1))));
+    }
+    let dp = mw(&locked) - mw(&best);
+    if dp.abs() > 0.05 {
+        parts.push((format!("{} MW", sg(dp, 1)), format!("电力 {} MW", sg(dp, 1))));
+    }
+    let rel = if best.objective.abs() > 1e-9 { (locked.objective - best.objective) / best.objective.abs() * 100.0 } else { 0.0 };
+    if rel < 0.05 && parts.is_empty() {
+        return Some(data::tr(
+            "Locked recipes cost nothing extra: the best plan uses them too.",
+            "锁定的配方没有额外代价：最优方案也用它们。",
+        ));
+    }
+    let en: Vec<&str> = parts.iter().map(|p| p.0.as_str()).collect();
+    let zh: Vec<&str> = parts.iter().map(|p| p.1.as_str()).collect();
+    Some(data::tr(
+        &format!(
+            "Locked recipes cost {:.1}% more than the best plan by the chosen goal (fractional machines): {}.",
+            rel.max(0.0), en.join(", ")
+        ),
+        &format!("按当前优化目标，锁定配方比最优方案贵 {:.1}%（按小数台数）：{}。", rel.max(0.0), zh.join("，")),
+    ))
+}
+
+/// Mall mode (memo step 29): plan each target alone (continuous) and keep, per input, the largest
+/// need and the target behind it. Empty unless `mall` is on with two or more targets.
+pub fn mall_lines(data: &GameData, settings: &PlanSettings) -> Vec<MallLine> {
+    let targets: Vec<&ItemRate> = settings.targets.iter().filter(|t| t.rate > 0.0 && t.item != ELECTRICITY).collect();
+    if !settings.mall || targets.len() < 2 {
+        return vec![];
+    }
+    let mut out: BTreeMap<String, MallLine> = BTreeMap::new();
+    for t in &targets {
+        let mut s = settings.clone();
+        s.mall = false;
+        s.max_output = false;
+        s.integer = false;
+        s.targets = vec![(*t).clone()];
+        let s = prepared_settings(data, &s).0;
+        let p = lp::solve_quiet(data, &s);
+        if p.status != Status::Optimal {
+            continue;
+        }
+        let by = data.resolve_item(&t.item).map(|i| i.id.clone()).unwrap_or(t.item.clone());
+        let lines = p
+            .raw
+            .iter()
+            .chain(&p.supplied)
+            .map(|l| (l.item.clone(), l.name.clone(), l.rate))
+            .chain(std::iter::once((ELECTRICITY.to_string(), data::tr("Power (MW)", "电力 (MW)"), p.production_power + p.extraction_power)));
+        for (item, name, rate) in lines {
+            if rate <= 1e-9 {
+                continue;
+            }
+            let e = out.entry(item.clone()).or_insert(MallLine { item, name, rate: 0.0, by: by.clone(), sum: 0.0 });
+            e.sum += rate;
+            if rate > e.rate {
+                e.rate = rate;
+                e.by = by.clone();
+            }
+        }
+    }
+    let mut v: Vec<MallLine> = out.into_values().collect();
+    v.sort_by(|a, b| (a.item == ELECTRICITY).cmp(&(b.item == ELECTRICITY)).then(a.name.cmp(&b.name)));
+    v
 }

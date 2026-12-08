@@ -375,6 +375,10 @@ export default function Sidebar({ data, settings: s, setSettings }: Props) {
           <input type="checkbox" checked={s.max_output} onChange={e => set({ max_output: e.target.checked })} />
           <span>{t('Max output: targets are a ratio, scaled to the most the resource limits allow', '最大产出：目标只当比例，按资源上限放到最大')}</span>
         </label>}
+        {s.targets.length > 1 && <label className="row small">
+          <input type="checkbox" checked={!!s.mall} onChange={e => set({ mall: e.target.checked })} />
+          <span>{t('Mall: one target at a time, inputs sized for the one that needs the most', '商场：一次只造一种目标，原料按需求最大的那种准备')}</span>
+        </label>}
       </section>
 
       {sf && <SpaceElevator set={set} />}
@@ -599,6 +603,12 @@ export default function Sidebar({ data, settings: s, setSettings }: Props) {
           <p className="hint">
             {t(`${s.disabled_recipes.length} recipe(s) excluded in the plan table.`, `方案表中已排除 ${s.disabled_recipes.length} 个配方。`)}{' '}
             <a href="#" onClick={e => { e.preventDefault(); set({ disabled_recipes: [] }) }}>{t('Re-enable all', '全部重新启用')}</a>
+          </p>
+        )}
+        {(s.locked_recipes ?? []).length > 0 && (
+          <p className="hint">
+            {t(`${s.locked_recipes.length} recipe(s) locked in the plan table.`, `方案表中锁定了 ${s.locked_recipes.length} 个配方。`)}{' '}
+            <a href="#" onClick={e => { e.preventDefault(); set({ locked_recipes: [] }) }}>{t('Unlock all', '全部解锁')}</a>
           </p>
         )}
       </section>

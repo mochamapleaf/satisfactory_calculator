@@ -83,6 +83,16 @@ thread_local! {
 }
 
 thread_local! {
+    /// Mall-mode input sizes (`planner::mall_lines`), computed once per solve for `finish`.
+    static MALL: std::cell::RefCell<Vec<planner::MallLine>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// What the locked recipes cost (`planner::lock_cost`), computed once per solve for `finish`.
+    static LOCKCOST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
     static SCALE: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
 }
 
@@ -92,6 +102,8 @@ fn finish(mut p: planner::Plan) -> planner::Plan {
         if let Some(s) = a.borrow().as_ref() {
             planner::finish_power(plan_data(s), s, &mut p);
             planner::finish_max_output(s, SCALE.with(|c| c.get()), &mut p);
+            p.warnings.extend(LOCKCOST.with(|c| c.borrow().clone()));
+            p.mall = MALL.with(|c| c.borrow().clone());
         }
     });
     p
@@ -131,6 +143,8 @@ pub fn solve_start(settings_json: &str) -> String {
     };
     planner::data::set_lang(&settings.lang);
     ASKED.with(|a| *a.borrow_mut() = Some(settings.clone()));
+    LOCKCOST.with(|c| *c.borrow_mut() = planner::lock_cost(plan_data(&settings), &settings));
+    MALL.with(|c| *c.borrow_mut() = planner::mall_lines(plan_data(&settings), &settings));
     // max output with budgets may need several whole-building solves at smaller scales (planner::plan
     // steps down): solve it in one go, without streaming
     if settings.max_output && (settings.somersloop_budget.is_some() || settings.shard_budget.is_some()) {

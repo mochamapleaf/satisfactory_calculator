@@ -933,6 +933,27 @@ fn finish(data: &GameData, s: &PlanSettings, inp: &Inputs, pt: &Point, integer: 
             plan.raw.push(RateLine::new(it, &name(it), q));
         }
     }
+    // memo step 25: limits the plan runs into shape it (other recipes, more buildings or power)
+    if !s.ignore_limits {
+        let at: Vec<String> = plan
+            .raw
+            .iter()
+            .filter(|l| {
+                let lim = match s.resource_limits.get(&l.item) {
+                    Some(v) => *v,
+                    None => data.resource(&l.item).and_then(|r| r.limit),
+                };
+                lim.is_some_and(|m| m > 0.0 && l.rate >= m * (1.0 - 1e-4))
+            })
+            .map(|l| l.name.clone())
+            .collect();
+        if !at.is_empty() {
+            plan.warnings.push(super::data::tr(
+                &format!("Uses all of the limit of {}: the plan works around it, so raising that limit may make it cheaper.", at.join(", ")),
+                &format!("{}用满了上限：方案在绕开它，放宽这个上限可能更省。", at.join("、")),
+            ));
+        }
+    }
     for it in inp.supplies.keys() {
         let q = flow(1, it);
         if q > 0.0 {
@@ -1777,6 +1798,7 @@ fn start_units<'b>(
             plan.warnings.push(
                 "No feasible plan: targets exceed resource limits or need a disabled recipe.".into(),
             );
+            plan.warnings.extend(diagnose(data, s));
             // items with no source left in the model whose recipes or resource the planet filter
             // removed, with the planets that would provide them (review 3 M2)
             let loc_name = |l: &String| data.locations.iter().find(|x| x.id == *l).map(|x| data.pick(&x.name, &x.name_zh).to_string()).unwrap_or(l.clone());
@@ -1906,6 +1928,15 @@ fn start_units<'b>(
 }
 
 /// Solves a plan to the end (time limit or proof).
+/// `solve` for internal probes (max-output bisection, lock cost, mall sizes, diagnosis): an
+/// infeasible probe is not diagnosed.
+pub fn solve_quiet(data: &GameData, s: &PlanSettings) -> Plan {
+    let was = DIAGNOSING.with(|d| d.replace(true));
+    let p = solve(data, s);
+    DIAGNOSING.with(|d| d.set(was));
+    p
+}
+
 pub fn solve(data: &GameData, s: &PlanSettings) -> Plan {
     match start(data, s) {
         Start::Done(p) => p,
@@ -1919,4 +1950,168 @@ pub fn solve(data: &GameData, s: &PlanSettings) -> Plan {
 /// Map from item id to total raw input (handy in tests).
 pub fn raw_map(plan: &Plan) -> HashMap<String, f64> {
     plan.raw.iter().map(|r| (r.item.clone(), r.rate)).collect()
+}
+
+thread_local! {
+    /// Set while `diagnose` re-solves, so its own infeasible re-solves do not diagnose again.
+    static DIAGNOSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Why a plan is infeasible (memo step 25): re-solve the continuous LP with parts of the settings
+/// relaxed and name what blocks it: resource limits (with what the plan would need and whether
+/// raising one alone is enough), the Somersloop / power shard budgets, or recipes that are switched
+/// off. Empty when nothing relaxed here makes it feasible (the planet note covers the rest).
+fn diagnose(data: &GameData, s: &PlanSettings) -> Vec<String> {
+    if DIAGNOSING.with(|d| d.replace(true)) {
+        return vec![];
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            DIAGNOSING.with(|d| d.set(false));
+        }
+    }
+    let _reset = Reset;
+    let mut out = Vec::new();
+    let mut base = s.clone();
+    base.integer = false;
+    base.max_output = false;
+    base.time_limit_ms = base.time_limit_ms.min(5_000);
+    let ok = |x: &PlanSettings| {
+        let p = solve(data, x);
+        (p.status == Status::Optimal).then_some(p)
+    };
+    let started = web_time::Instant::now();
+    let fmt = |v: f64| if v >= 100.0 { format!("{v:.0}") } else { format!("{v:.1}") };
+
+    // 1. limits and budgets
+    let mut free = base.clone();
+    free.ignore_limits = true;
+    free.shard_budget = None;
+    free.somersloop_budget = None;
+    if let Some(p) = ok(&free) {
+        let limit_of = |it: &str| {
+            let r = data.resource(it)?;
+            match s.resource_limits.get(it) {
+                Some(v) => *v,
+                None => r.limit,
+            }
+        };
+        let over: Vec<(String, f64, f64)> = if s.ignore_limits {
+            vec![]
+        } else {
+            p.raw
+                .iter()
+                .filter_map(|l| limit_of(&l.item).filter(|m| l.rate > m * (1.0 + 1e-6) + 1e-6).map(|m| (l.item.clone(), l.rate, m)))
+                .collect()
+        };
+        if !over.is_empty() {
+            let list = over
+                .iter()
+                .map(|(it, need, lim)| {
+                    super::data::tr(
+                        &format!("{} (needs about {}/min, limit {}/min)", data.item_name(it), fmt(*need), fmt(*lim)),
+                        &format!("{}（约需 {}/分钟，上限 {}/分钟）", data.item_name(it), fmt(*need), fmt(*lim)),
+                    )
+                })
+                .collect::<Vec<_>>();
+            out.push(super::data::tr(
+                &format!("Resource limits too low: {}.", list.join("; ")),
+                &format!("资源上限不够：{}。", list.join("；")),
+            ));
+            // one limit raised alone (the others kept) is enough?
+            let alone: Vec<String> = over
+                .iter()
+                .filter(|(it, _, _)| {
+                    let mut x = base.clone();
+                    x.shard_budget = None;
+                    x.somersloop_budget = None;
+                    x.resource_limits.insert(it.clone(), None);
+                    ok(&x).is_some()
+                })
+                .map(|(it, _, _)| data.item_name(it))
+                .collect();
+            if !alone.is_empty() {
+                out.push(super::data::tr(
+                    &format!("Raising the limit of {} alone is enough.", alone.join(" or ")),
+                    &format!("只放宽{}的上限就够了。", alone.join("或")),
+                ));
+            }
+            // how much of the targets the limits allow
+            // coarse bisection (1 %), only while the diagnosis is quick
+            let (mut lo, mut hi) = (0.0, 1.0);
+            while hi - lo > 0.01 && started.elapsed().as_millis() < 1500 {
+                let mid = 0.5 * (lo + hi);
+                let mut x = base.clone();
+                x.shard_budget = None;
+                x.somersloop_budget = None;
+                x.targets.iter_mut().filter(|t| t.item != super::ELECTRICITY).for_each(|t| t.rate *= mid);
+                if ok(&x).is_some() {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            if let Some(k) = Some(lo).filter(|k| *k > 0.0 && hi - lo <= 0.01) {
+                out.push(super::data::tr(
+                    &format!("Within these limits about {:.0}% of the targets can be made (turn on max output to plan that).", k * 100.0),
+                    &format!("在这些上限内大约能做到目标的 {:.0}%（打开「最大产出」可按此规划）。", k * 100.0),
+                ));
+            }
+        }
+        for (budget, en, zh) in [
+            (s.shard_budget.is_some(), "power shard", "能量碎片"),
+            (s.somersloop_budget.is_some(), "Somersloop", "索莫晶体"),
+        ] {
+            if !budget {
+                continue;
+            }
+            let mut x = free.clone();
+            if en == "power shard" {
+                x.shard_budget = s.shard_budget;
+            } else {
+                x.somersloop_budget = s.somersloop_budget;
+            }
+            if over.is_empty() && ok(&x).is_none() {
+                out.push(super::data::tr(&format!("The {en} budget is too small."), &format!("{zh}预算不够。")));
+            }
+        }
+        if out.is_empty() {
+            out.push(super::data::tr(
+                "Feasible without the resource limits and budgets together: raise them.",
+                "去掉资源上限和预算就有解：请放宽。",
+            ));
+        }
+        return out;
+    }
+
+    // 2. recipes switched off (disabled, alternates not enabled, ore conversion, machines turned off)
+    let mut all = free.clone();
+    all.disabled_recipes.clear();
+    all.allow_all_alternates = true;
+    all.allow_ore_conversion = true;
+    all.disabled_buildings.clear();
+    if let Some(p) = ok(&all) {
+        let allowed: BTreeSet<&str> = allowed_recipes(data, s).iter().map(|r| r.id.as_str()).collect();
+        let off: Vec<String> = p
+            .recipes
+            .iter()
+            .filter(|r| !r.id.starts_with("Generator_"))
+            .filter_map(|r| {
+                let base_id = quality::split(&r.id).0;
+                let x = data.recipe(base_id)?;
+                (!allowed.contains(base_id) || s.disabled_buildings.contains(&x.building))
+                    .then(|| data.pick(&x.name, &x.name_zh).to_string())
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !off.is_empty() {
+            out.push(super::data::tr(
+                &format!("A recipe it needs is switched off: {}. Turn it on, or give its product as an input.", off.join(", ")),
+                &format!("缺少被关掉的配方：{}。把它打开，或把它的产物设为可用输入。", off.join("、")),
+            ));
+        }
+    }
+    out
 }

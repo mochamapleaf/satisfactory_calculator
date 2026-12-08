@@ -127,10 +127,16 @@ export interface Settings {
   self_power: boolean
   /** Max-output mode: the targets are a ratio, scaled up to the resource limits (memo step 8). */
   max_output: boolean
+  /** Mall mode (memo step 29): inputs sized for the target that needs the most, not the sum. */
+  mall: boolean
   /** Factorio quality plans: drills with quality modules reroll ore (memo step 15). */
   quality_mining: boolean
   /** Satisfactory: highest clock per recipe id, percent (overrides max_clock_percent). */
   recipe_clocks: Record<string, number>
+  /** Recipes locked for their main product (memo step 26). */
+  locked_recipes: string[]
+  /** Sub-factory of each recipe id (memo step 27); missing = the main factory. Display only. */
+  sub_factories: Record<string, string>
   targets: ItemRate[]
   supplies: ItemRate[]
   objective: Objective
@@ -344,6 +350,8 @@ export interface Plan {
   /** Model size: solver columns and item rows; quality = item@q expansion was used. */
   columns?: number; rows?: number; quality?: boolean
   build_materials?: RateLine[]
+  /** Mall mode: per input the largest single-target need (`by`) and the sum over all targets. */
+  mall?: { item: string; name: string; rate: number; by: string; sum: number }[]
 }
 
 export const emptyPlan = (): Plan => ({
@@ -375,8 +383,11 @@ export const defaultSettings = (game: Game = 'satisfactory'): Settings => ({
   max_clock_percent: 100,
   somersloops: {},
   recipe_clocks: {},
+  locked_recipes: [],
+  sub_factories: {},
   self_power: false,
   max_output: false,
+  mall: false,
   quality_mining: false,
   // DSP Dark Fog machines are endgame drops: off unless the player enables them
   disabled_buildings: game === 'dsp' ? ['df-negentropy-smelter', 'df-recomposing-assembler', 'df-self-evolution-lab'] : [],

@@ -508,3 +508,6 @@ html:lang(zh-CN) td, html:lang(zh-CN) th { word-break: keep-all; }
 .buildprog { margin-top: var(--s3, 1rem); }
 .buildprog > summary h3 { display: inline; }
 .buildprog .filebtn { display: inline-flex; gap: .5em; align-items: center; margin: .3em 0; }
+.subfacs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s2); margin-top: var(--s2); }
+.subfac { text-align: left; }
+.subfac .chips { margin: var(--s1) 0; }
