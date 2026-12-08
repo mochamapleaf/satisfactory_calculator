@@ -1128,7 +1128,9 @@ fn infeasible_plans_say_what_blocks_them() {
     let w = p.warnings.join("\n");
     assert!(w.contains("Resource limits too low: Iron Ore (needs about"), "{w}");
     assert!(w.contains("limit 100/min"), "{w}");
-    assert!(w.contains("Raising the limit of Iron Ore alone is enough."), "{w}");
+    assert!(!w.contains("alone is enough"), "{w}"); // one limit listed: nothing to add
+    assert!(w.contains("about 14% of the targets"), "{w}");
+    assert!(!w.contains("No feasible plan"), "{w}");
     assert!(w.contains("% of the targets can be made"), "{w}");
 
     let mut s = settings(&[("Iron Plate", 30.0)]);
@@ -1158,7 +1160,7 @@ fn locked_recipe_is_used_and_its_cost_shown() {
     assert_eq!(p.status, Status::Optimal, "{:?}", p.warnings);
     assert!(p.recipes.iter().any(|r| r.id == "Recipe_Alternate_AdheredIronPlate_C"));
     assert!(!p.recipes.iter().any(|r| r.id == "Recipe_IronPlateReinforced_C"));
-    assert!(p.warnings.iter().any(|w| w.starts_with("Locked recipes cost ") && w.contains("% more than the best plan")), "{:?}", p.warnings);
+    assert!(p.warnings.iter().any(|w| w.starts_with("With these locks the plan scores ")), "{:?}", p.warnings);
     // locking the recipe the best plan uses anyway costs nothing
     s.locked_recipes = vec!["Recipe_IronPlateReinforced_C".into()];
     let p = plan(&d, &s);

@@ -377,11 +377,28 @@ export default function Sidebar({ data, settings: s, setSettings }: Props) {
         </label>}
         {s.targets.length > 1 && <label className="row small">
           <input type="checkbox" checked={!!s.mall} onChange={e => set({ mall: e.target.checked })} />
-          <span>{t('Mall: one target at a time, inputs sized for the one that needs the most', '商场：一次只造一种目标，原料按需求最大的那种准备')}</span>
+          <span>{t('Take turns: only one target runs at a time; inputs sized for the hungriest one', '轮流生产：同一时间只造一种目标，原料按最费料的那种准备')}</span>
         </label>}
       </section>
 
       {sf && <SpaceElevator set={set} />}
+
+      {sf && <details className="sidesection" open={(s.recipe_cost ?? 1) !== 1 || (s.power_cost ?? 1) !== 1}>
+        <summary>{t('Game mode (1.2)', '游戏模式（1.2）')}{(s.recipe_cost ?? 1) !== 1 || (s.power_cost ?? 1) !== 1 ? ` · ${t('parts', '零件')} ${s.recipe_cost ?? 1}× · ${t('power', '耗电')} ${s.power_cost ?? 1}×` : ''}</summary>
+        <div className="row small">
+          <span className="grow">{t('Recipe parts cost', '配方零件成本')}</span>
+          <select value={s.recipe_cost ?? 1} onChange={e => set({ recipe_cost: +e.target.value })} aria-label={t('Recipe parts cost multiplier', '配方零件成本倍率')}>
+            {RECIPE_COST_STEPS.map(v => <option key={v} value={v}>{v}×</option>)}
+          </select>
+        </div>
+        <div className="row small">
+          <span className="grow">{t('Power consumption', '耗电')}</span>
+          <select value={s.power_cost ?? 1} onChange={e => set({ power_cost: +e.target.value })} aria-label={t('Power consumption multiplier', '耗电倍率')}>
+            {POWER_COST_STEPS.map(v => <option key={v} value={v}>{v}×</option>)}
+          </select>
+        </div>
+        <p className="hint">{t('Set these to match your save. Recipe amounts round to whole items, as in game.', '按你存档的设置选。配方用量和游戏里一样取整。')}</p>
+      </details>}
 
       {hasQuality && <QualitySettings data={data} s={s} set={set} />}
 
@@ -465,19 +482,6 @@ export default function Sidebar({ data, settings: s, setSettings }: Props) {
             : t('Continuous LP: fractional buildings (the old "solve, then round up" view).', '连续线性规划：建筑数可为小数（旧的“先求解、再向上取整”视图）。')}
         </p>
         {sf && <>
-        <div className="row small">
-          <span className="grow">{t('Recipe parts cost', '配方零件成本')}</span>
-          <select value={s.recipe_cost ?? 1} onChange={e => set({ recipe_cost: +e.target.value })} aria-label={t('Recipe parts cost multiplier', '配方零件成本倍率')}>
-            {RECIPE_COST_STEPS.map(v => <option key={v} value={v}>{v}×</option>)}
-          </select>
-        </div>
-        <div className="row small">
-          <span className="grow">{t('Power consumption', '耗电')}</span>
-          <select value={s.power_cost ?? 1} onChange={e => set({ power_cost: +e.target.value })} aria-label={t('Power consumption multiplier', '耗电倍率')}>
-            {POWER_COST_STEPS.map(v => <option key={v} value={v}>{v}×</option>)}
-          </select>
-        </div>
-        <p className="hint">{t('Game Modes chosen when the save was created (1.2). Recipe amounts round to whole items, as in game.', '建存档时选的游戏模式（1.2）。配方用量按游戏取整。')}</p>
         <div className="row">
           <span>{t('Max clock', '最大时钟')}</span>
           <input type="range" min={1} max={250} value={s.max_clock_percent} className="grow" aria-label={t('Max clock', '最大时钟')}
@@ -607,7 +611,7 @@ export default function Sidebar({ data, settings: s, setSettings }: Props) {
         )}
         {(s.locked_recipes ?? []).length > 0 && (
           <p className="hint">
-            {t(`${s.locked_recipes.length} recipe(s) locked in the plan table.`, `方案表中锁定了 ${s.locked_recipes.length} 个配方。`)}{' '}
+            {t(`${s.locked_recipes.length} ${s.locked_recipes.length === 1 ? 'recipe' : 'recipes'} locked in the Recipes table.`, `配方表里锁定了 ${s.locked_recipes.length} 个配方。`)}{' '}
             <a href="#" onClick={e => { e.preventDefault(); set({ locked_recipes: [] }) }}>{t('Unlock all', '全部解锁')}</a>
           </p>
         )}

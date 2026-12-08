@@ -1795,10 +1795,13 @@ fn start_units<'b>(
         }
         Err(microlp::Error::Infeasible) => {
             plan.status = Status::Infeasible;
-            plan.warnings.push(
-                "No feasible plan: targets exceed resource limits or need a disabled recipe.".into(),
-            );
-            plan.warnings.extend(diagnose(data, s));
+            let why = diagnose(data, s);
+            if why.is_empty() {
+                plan.warnings.push(
+                    "No feasible plan: targets exceed resource limits or need a disabled recipe.".into(),
+                );
+            }
+            plan.warnings.extend(why);
             // items with no source left in the model whose recipes or resource the planet filter
             // removed, with the planets that would provide them (review 3 M2)
             let loc_name = |l: &String| data.locations.iter().find(|x| x.id == *l).map(|x| data.pick(&x.name, &x.name_zh).to_string()).unwrap_or(l.clone());
@@ -2022,6 +2025,7 @@ fn diagnose(data: &GameData, s: &PlanSettings) -> Vec<String> {
             // one limit raised alone (the others kept) is enough?
             let alone: Vec<String> = over
                 .iter()
+                .filter(|_| over.len() >= 2)
                 .filter(|(it, _, _)| {
                     let mut x = base.clone();
                     x.shard_budget = None;
@@ -2031,7 +2035,7 @@ fn diagnose(data: &GameData, s: &PlanSettings) -> Vec<String> {
                 })
                 .map(|(it, _, _)| data.item_name(it))
                 .collect();
-            if !alone.is_empty() {
+            if over.len() >= 2 && !alone.is_empty() {
                 out.push(super::data::tr(
                     &format!("Raising the limit of {} alone is enough.", alone.join(" or ")),
                     &format!("只放宽{}的上限就够了。", alone.join("或")),
@@ -2052,7 +2056,7 @@ fn diagnose(data: &GameData, s: &PlanSettings) -> Vec<String> {
                     hi = mid
                 }
             }
-            if let Some(k) = Some(lo).filter(|k| *k > 0.0 && hi - lo <= 0.01) {
+            if let Some(k) = Some(0.5 * (lo + hi)).filter(|k| lo > 0.0 && hi - lo <= 0.01 && *k < 1.0) {
                 out.push(super::data::tr(
                     &format!("Within these limits about {:.0}% of the targets can be made (turn on max output to plan that).", k * 100.0),
                     &format!("在这些上限内大约能做到目标的 {:.0}%（打开「最大产出」可按此规划）。", k * 100.0),

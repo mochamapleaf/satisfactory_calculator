@@ -509,5 +509,10 @@ html:lang(zh-CN) td, html:lang(zh-CN) th { word-break: keep-all; }
 .buildprog > summary h3 { display: inline; }
 .buildprog .filebtn { display: inline-flex; gap: .5em; align-items: center; margin: .3em 0; }
 .subfacs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s2); margin-top: var(--s2); }
-.subfac { text-align: left; }
+.subfac { display: block; border: 1px solid var(--rule-strong); border-radius: var(--radius); padding: var(--s2); }
 .subfac .chips { margin: var(--s1) 0; }
+.buildprog .filebtn { cursor: pointer; border: 1px solid var(--rule-strong); border-radius: var(--radius); padding: .2em .6em; }
+.buildprog .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.buildprog .row { flex-wrap: wrap; }
+.nowrap { white-space: nowrap; }
+.locksel { width: 12em; max-width: 100%; }

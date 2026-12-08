@@ -28,17 +28,17 @@ export default function SubFactories({ data, plan, settings: s, setSettings, rec
   })
   const add = () => {
     const n = draft.trim()
-    if (n && !names.includes(n)) setAdded([...added, n])
+    if (n && n !== main && !names.includes(n)) setAdded([...added, n])
     setDraft('')
   }
   return (
     <details className="buildprog" open={names.length > 0}>
-      <summary><h3>{t('Sub-factories', '子工厂')}{names.length ? ` · ${names.length + 1}` : ''}</h3></summary>
+      <summary><h3>{t('Sub-factories', '子工厂')}{facs.length > 1 ? t(` · ${facs.length} factories`, ` · ${facs.length} 座`) : ''}</h3></summary>
       <p className="hint">{t('Split this plan into several factories, for example an outpost next to a resource node: pick a factory for each recipe. Each factory lists its buildings and what it ships; together they are this plan.', '把方案拆成几座工厂，例如矿点旁的前哨：给每个配方选一座工厂。下面列出每座工厂的建筑和进出货，加起来就是本方案。')}</p>
       <div className="row small">
         <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add() }}
           placeholder={t('New factory name', '新工厂名称')} aria-label={t('New factory name', '新工厂名称')} />
-        <button type="button" className="tabbtn" onClick={add} disabled={!draft.trim()}>{t('Add', '添加')}</button>
+        <button type="button" className="tabbtn" onClick={add} disabled={!draft.trim() || draft.trim() === main || names.includes(draft.trim())}>{t('Add', '添加')}</button>
       </div>
       {names.length > 0 && <div className="tablewrap"><table>
         <thead><tr><th>{t('Recipe', '配方')}</th><th>{t('Factory', '工厂')}</th></tr></thead>
@@ -50,11 +50,11 @@ export default function SubFactories({ data, plan, settings: s, setSettings, rec
           </select></td>
         </tr>)}</tbody>
       </table></div>}
-      {names.length > 0 && <div className="subfacs">{facs.map(f => <div key={f.name} className="card subfac">
+      {names.length > 0 && <div className="subfacs">{facs.map(f => <div key={f.name} className="subfac">
         <b>{label(f.name)}</b> <span className="muted">· {fmt(f.power, 1)} MW</span>
         <ul className="chips">{[...f.machines].map(([b, n]) => <li key={b}><Icon id={buildingIcon(b)} size={16} /><b>{fmt(n)}×</b> {buildingName(b)}</li>)}</ul>
-        <div className="small"><b>{t('In', '进货')}</b>{f.imports.length ? f.imports.map(x => <div key={x.item + x.peer}><Icon id={x.item} size={16} />{fmt(x.rate)}/min {itemName(data, x.item)} ← {label(x.peer)}</div>) : <span className="muted"> —</span>}</div>
-        <div className="small"><b>{t('Out', '出货')}</b>{f.exports.length ? f.exports.map(x => <div key={x.item + x.peer}><Icon id={x.item} size={16} />{fmt(x.rate)}/min {itemName(data, x.item)} → {label(x.peer)}</div>) : <span className="muted"> —</span>}</div>
+        <div className="small"><b>{t('In', '进货')}</b>{f.imports.length ? f.imports.map(x => <div key={x.item + x.peer}><Icon id={x.item} size={16} />{fmt(x.rate)}{t('/min', '/分钟')} {itemName(data, x.item)} ← {label(x.peer)}</div>) : <span className="muted"> —</span>}</div>
+        <div className="small"><b>{t('Out', '出货')}</b>{f.exports.length ? f.exports.map(x => <div key={x.item + x.peer}><Icon id={x.item} size={16} />{fmt(x.rate)}{t('/min', '/分钟')} {itemName(data, x.item)} → {label(x.peer)}</div>) : <span className="muted"> —</span>}</div>
       </div>)}</div>}
     </details>
   )

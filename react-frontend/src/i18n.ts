@@ -41,7 +41,7 @@ const WARN_RULES: WarnRule[] = [
   [/^Large model: (\d+) columns × (\d+) items \(the limit for automatic solving is (\d+)\)\.$/,
     m => `模型太大：${m[1]} 列 × ${m[2]} 种物品（自动求解的上限是 ${m[3]} 列）。`],
   [/^Solver stopped before finding a plan\.$/, () => '求解器还没找到方案就停了。'],
-  [/^No feasible plan: targets exceed resource limits or need a disabled recipe\.$/, () => '无可行方案：目标超过了原矿上限，或需要已禁用的配方。'],
+  [/^No feasible plan: targets exceed resource limits or need a disabled recipe\.$/, () => '没有可行方案：目标超过了资源上限，或需要已关闭的配方。'],
   [/^Not on the chosen planets: (.*)\. Add the planet or give the item as an input\.$/s,
     m => `所选星球上没有：${m[1]}。请加上这个星球，或把该物品设为输入。`],
   [/^Self-powered: generators make ([\d.,]+) MW for the plan's own ([\d.,]+) MW(?: \+ ([\d.,]+) MW asked)? \(average draw; variable-power buildings peak higher\)\.$/,

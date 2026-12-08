@@ -77,10 +77,10 @@ export default function BuildProgress({ data, plan }: { data: GameData; plan: Pl
       {error && <p className="warn small">{t('Could not read the save: ', '读取存档失败：')}{error}</p>}
       {machines && res && <>
         <div className="row small">
-          <span className="grow">{t('Compare with', '对照')}</span>
+          <span className="nowrap">{t('Compare with', '对照')}</span>
           <select value={String(chosen)} onChange={e => setPick(e.target.value === 'all' ? 'all' : +e.target.value)} aria-label={t('Factory in the save', '存档里的工厂')}>
             {groups.slice(0, 40).map(g => <option key={g.id} value={g.id}>
-              {t(`Factory at ${km(g.x)}, ${km(g.y)} km · ${g.machines.length} machines`, `位于 ${km(g.x)}, ${km(g.y)} km 的工厂 · ${g.machines.length} 台机器`)}{g.id === best ? t(' (closest to this plan)', '（最接近本方案）') : ''}
+              {t(`Factory at ${km(g.x)}, ${km(g.y)} km · ${g.machines.length} ${g.machines.length === 1 ? 'machine' : 'machines'}`, `位于 ${km(g.x)}, ${km(g.y)} km 的工厂 · ${g.machines.length} 台机器`)}{g.id === best ? t(' (closest to this plan)', '（最接近本方案）') : ''}
             </option>)}
             <option value="all">{t(`Whole save · ${machines.length} machines`, `整个存档 · ${machines.length} 台机器`)}</option>
           </select>
@@ -99,14 +99,14 @@ export default function BuildProgress({ data, plan }: { data: GameData; plan: Pl
                 <td>{icon(r.id) && <Icon id={icon(r.id)!} size={16} />}{rname(r.id)}</td>
                 <td className="num">{r.planned}</td>
                 <td className="num">{r.built}{r.builtCapacity !== r.built ? <span className="muted"> ({t('capacity', '产能')} {fmt(r.builtCapacity, 2)}/{fmt(r.plannedCapacity, 2)})</span> : null}</td>
-                <td className="num">{r.toPlace || (r.built > r.planned ? <span className="muted">+{r.built - r.planned}</span> : '✓')}</td>
+                <td className="num">{r.toPlace || (r.built > r.planned ? <span className="muted">{t(`${r.built - r.planned} extra`, `多 ${r.built - r.planned} 台`)}</span> : '✓')}</td>
                 <td className="small">{issues.join(t(', ', '，')) || '—'}</td>
               </tr>
             })}
           </tbody>
         </table></div>
         {res.other.length > 0 && <p className="hint">{t('Also built here, not in this plan: ', '这里还有方案外的配方：')}{res.other.slice(0, 8).map(o => `${rname(o.recipe)} ×${o.count}`).join(t(', ', '，'))}{res.other.length > 8 ? t(` and ${res.other.length - 8} more`, ` 等 ${res.other.length} 种`) : ''}</p>}
-        <p className="hint">{t('Machines within 60 m of each other count as one factory. Clocks compare with the plan within 0.5 %. A machine whose inputs come by one belt through a merger counts as connected.', '相距 60 m 以内的机器算同一座工厂。时钟与方案相差 0.5% 以内算一致。多种原料经合流器走一条带也算已接。')}</p>
+        <p className="hint">{t('Machines within 60 m of each other count as one factory.', '相距 60 m 以内的机器算同一座工厂。')}</p>
       </>}
     </details>
   )

@@ -699,10 +699,10 @@ pub fn lock_cost(data: &GameData, settings: &PlanSettings) -> Option<String> {
     let zh: Vec<&str> = parts.iter().map(|p| p.1.as_str()).collect();
     Some(data::tr(
         &format!(
-            "Locked recipes cost {:.1}% more than the best plan by the chosen goal (fractional machines): {}.",
+            "With these locks the plan scores {:.1}% worse on your optimisation goal than without. Changes: {}.",
             rel.max(0.0), en.join(", ")
         ),
-        &format!("按当前优化目标，锁定配方比最优方案贵 {:.1}%（按小数台数）：{}。", rel.max(0.0), zh.join("，")),
+        &format!("锁定配方后，按当前优化目标的总代价比不锁定高 {:.1}%。变化：{}。", rel.max(0.0), zh.join("，")),
     ))
 }
 

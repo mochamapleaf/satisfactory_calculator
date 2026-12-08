@@ -36,7 +36,7 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
   if (plan.status !== 'optimal') {
     return (
       <div className="warn">
-        <b>{plan.status === 'infeasible' ? t('No feasible plan', '无可行规划') : plan.status === 'unbounded' ? t('Unbounded', '无上限') : plan.status === 'cancelled' ? t('Cancelled', '已取消') : plan.status === 'error' ? t('Error', '出错') : plan.status}</b>
+        <b>{plan.status === 'infeasible' ? t('No feasible plan', '没有可行方案') : plan.status === 'unbounded' ? t('Unbounded', '无上限') : plan.status === 'cancelled' ? t('Cancelled', '已取消') : plan.status === 'error' ? t('Error', '出错') : plan.status}</b>
         {plan.warnings.map(w => <p key={w}>{trWarn(w)}</p>)}
       </div>
     )
@@ -84,10 +84,10 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
     const c = choices(item)
     if (plan.quality || !item || c.length < 2) return null
     const locked = (s.locked_recipes ?? []).find(id => mainOf(id) === item) ?? ''
-    return <select className="clocksel" value={locked} onChange={e => setLock(item, e.target.value)}
+    return <select className="clocksel locksel" value={locked} onChange={e => setLock(item, e.target.value)}
       aria-label={t(`Recipe for ${itemName(data, item)}`, `${itemName(data, item)} 用哪个配方`)}
       title={t('Lock the recipe for this product; the cost against the best plan is shown above the table', '锁定这个产物用的配方；和最优方案相比多花多少写在表格上方')}>
-      <option value="">{t('Best recipe (solver picks)', '自动选最优配方')}</option>
+      <option value="">{t('Auto (best recipe)', '自动（最优配方）')}</option>
       {c.map(x => <option key={x.id} value={x.id}>{t('Lock: ', '锁定：')}{dn(x, data.game, x.name)}{x.alt ? t(' (alt)', '（替代）') : ''}</option>)}
     </select>
   }
@@ -205,12 +205,13 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
       {plan.warnings.filter(w => !(s.integer && w.startsWith('Time limit reached'))).map(w => <p className="warn" key={w}>{trWarn(w)}</p>)}
 
       {(plan.mall?.length ?? 0) > 0 && <>
-        <h3>{t('Mall inputs (one target at a time)', '商场原料（一次造一种）')}</h3>
+        <h3>{t('Inputs when taking turns', '轮流生产时的原料')}</h3>
         <div className="tablewrap"><table>
-          <thead><tr><th>{t('Input', '原料')}</th><th className="num">{t('Needed (/min)', '需要 (/min)')}</th><th>{t('Most needed by', '需求最大的目标')}</th><th className="num">{t('All at once', '同时造全部')}</th></tr></thead>
+          <thead><tr><th>{t('Input', '原料')}</th><th className="num">{t('Needed', '需要')}</th><th>{t('Most needed by', '最费料的目标')}</th><th className="num">{t('All at once', '同时造全部')}</th></tr></thead>
           <tbody>{plan.mall!.map(l => <tr key={l.item}>
             <td>{l.item !== 'Electricity' && <Icon id={l.item} />}{l.item === 'Electricity' ? t('Power (MW)', '电力 (MW)') : itemName(data, l.item)}</td>
-            <td className="num">{fmt(l.rate)}</td><td><Icon id={l.by} />{itemName(data, l.by)}</td><td className="num muted">{fmt(l.sum)}</td>
+            <td className="num">{l.item === 'Electricity' ? `${fmt(l.rate, 1)} MW` : `${fmt(l.rate)}${t('/min', '/分钟')}`}</td><td><Icon id={l.by} />{itemName(data, l.by)}</td>
+            <td className="num muted">{l.item === 'Electricity' ? `${fmt(plan.production_power + plan.extraction_power, 1)} MW` : `${fmt(l.sum)}${t('/min', '/分钟')}`}</td>
           </tr>)}</tbody>
         </table></div>
         <p className="hint">{t('The machines below make every target; while only one runs, these inputs are enough.', '下面的机器能做全部目标；同一时间只开一种时，这些原料就够了。')}</p>
