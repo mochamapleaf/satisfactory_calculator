@@ -93,3 +93,28 @@
   Nitro Rocket Fuel, whose crafting time is 2.4 s now (2 s in the 1.0 dump; satisfactory.wiki.gg Rocket_Fuel agrees).
   `tools/convert_data.py` TIME_FIXES applies it. FactorioLab-only entries are generator fuel burns, Alien Power
   Matrix (a power augmenter fuel), Turbo Rifle Ammo (Blender) and the Space Elevator phases.
+
+## Data check against the latest releases (2026-12-08, memo step 23)
+Result: **no data changed.** Compared, found nothing to apply.
+- **Satisfactory (latest 1.2.x = 1.2.5.2, 2026-11-18):**
+  - `greeny/SatisfactoryTools` (deprecated; last commit 2026-10-16) has no 1.2 dump: `data/` holds only `data.json`,
+    `data1.0.json`, `data1.0-ficsmas.json` (last changed 2024-12-07 / 2026-03-23, no recipe change). Nothing newer to convert.
+  - FactorioLab `main` @`a6b6b34b` (2026-11-27), `public/data/sfy/data.json` (version "Satisfactory 1.2", includes its
+    1.2.4.1 recipe fix of 2026-11-09), copy in `data/raw/step23/fl-sfy-a6b6b34b.json`. Against the `a61e43fd` copy: all 296
+    recipes and 211 items identical; only machine objects lost the `type` field (format change).
+  - Against `data/game-data.json` (rates per minute, time, in/out, power): 271 of 290 machine recipes match exactly; the other 19
+    are generator fuel entries (not in our recipe table), Non-Fissile Uranium and Leached Iron Ingot (same numbers under a different
+    FactorioLab name) - no numeric difference. Building power equals FactorioLab for every building (generators and the
+    variable-power Converter / Quantum Encoder / Particle Accelerator aside, as before).
+  - Patch notes read at satisfactory.wiki.gg: 1.2.4.1 (2026-10-12), 1.2.5.0 (2026-11-04), 1.2.5.1 and 1.2.5.2 (2026-11-18) list no
+    recipe, rate, time, power or stack changes. The wiki patch pages for 1.2.0.0-1.2.4.0 were not re-read; FactorioLab's data is the
+    check for those.
+- **Dyson Sphere Program:** FactorioLab `main` @`a6b6b34b` `public/data/dsp/data.json` is still version 0.10.29.21950
+  (no 0.10.31 data set exists there; no other open-source recipe dump was found). Against our `a61e43fd` copy: all 496 recipes and
+  489 items identical, only `machine.type` dropped; re-running `tools/convert_factoriolab.py dsp` on it gives a byte-identical
+  `data/dsp.json`. The dsp-wiki.com patch notes 0.10.30.22239, .22292, .23272, .23341, .23430 and 0.10.31.24632 (2024-11-30)
+  contain no recipe, cost or building-power change (0.10.31 adds the Game Goals system, statistics panel changes and the Solar Sail
+  attaching speed, none of which the planner models; 0.10.30.23430 fixes a replicator bug); a keyword scan of 0.10.32-0.10.34 found
+  none either, apart from the Holo Beacon building added in 0.10.34, which FactorioLab's file (and so our data) already contains. FactorioLab's file still labels itself 0.10.29.21950, but it has been extended since (Holo Beacon, Dark Fog Lens), so the label understates it. Notes were scanned by keyword, not read line by line for 0.10.32-0.10.34.
+- Not checked: the game's own files (no install with `Docs.json` here); dsp-calc.pro (no open data source found); Satisfactory stack sizes.
+- Raw copies kept in `data/raw/step23/`.
