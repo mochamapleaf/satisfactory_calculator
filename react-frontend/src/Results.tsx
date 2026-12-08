@@ -1,6 +1,9 @@
+import { lazy, Suspense } from 'react'
 import { Icon, RemoveMark } from './Icon'
 import { t, trWarn } from './i18n'
 import { carrier, dn, fmt, isLiquid, itemName, qsplit, qualityNames, type GameData, type MachineGroup, type Plan, type PlanRecipe, type RateLine, type Settings } from './solver'
+
+const BuildProgress = lazy(() => import('./BuildProgress'))
 
 /** CPU time per tick: µs, or ms from 1000 µs. */
 const fmtUs = (us: number) => (us >= 1000 ? `${fmt(us / 1000, 1)} ms` : `${fmt(us, us < 10 ? 1 : 0)} µs`)
@@ -255,6 +258,7 @@ export default function Results({ data, plan, settings: s, setSettings }: Props)
           <p className="hint">{t('Parts to place every machine and extractor once (Miner Mk.3 on normal nodes; belts, pipes and poles not counted).', '把所有机器和采矿设备各摆一次所需的零件（采矿机按三级、普通矿点；传送带、管道和电线杆不计）。')}</p>
         </div>}
       </div>
+      {data.game === 'satisfactory' && <Suspense fallback={null}><BuildProgress data={data} plan={plan} /></Suspense>}
     </div>
   )
 }

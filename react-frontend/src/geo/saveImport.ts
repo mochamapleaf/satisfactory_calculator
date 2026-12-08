@@ -18,6 +18,9 @@
 //     credited; pipes count both ways (their flow direction is not in the save); somersloops are ignored
 import { MK1_BASE, OIL_BASE, WELL_BASE, type GeoNode, type Purity, type SitesDoc } from './model.ts'
 
+/** Save size limits shared by the map and the plan tab: a parse needs ~85× the file size in memory. */
+export const SAVE_WARN_MB = 25, SAVE_MAX_MB = 120, SAVE_TIMEOUT_S = 180
+
 /** HUB milestone → tech tier, from data/game-data.json `progression.milestones` (geo.test.ts checks they agree). */
 export const MILESTONE_TIER: Record<string, number> = {
   'Schematic_1-1': 1, 'Schematic_1-2': 1, 'Schematic_1-3': 1, 'Schematic_2-1': 2, 'Schematic_2-2': 2, 'Schematic_2-3': 2, 'Schematic_2-5': 2,
@@ -50,6 +53,13 @@ export interface SaveSummary {
   purity: Record<string, Purity>
   /** what stands, as the multi-period plan's `existing` amounts (only with `sites`) */
   built: SaveBuilt | null
+  /** every production machine with its ports (memo step 24) */
+  machineList: SaveMachine[]
+}
+/** A production machine in the save, for the plan tab's build progress (memo step 24). Ports: [connected, total]. */
+export interface SaveMachine {
+  recipe: string; building: string; clock: number; x: number; y: number
+  beltIn: [number, number]; beltOut: [number, number]; pipeIn: [number, number]; pipeOut: [number, number]; power: boolean
 }
 export interface SaveBuilt {
   existing: Record<string, number>
@@ -120,10 +130,33 @@ export function summarizeSave(save: ParsedSave, nodes: GeoNode[], sites: SitesDo
   const machines: { recipe: string; x: number; y: number; clock: number }[] = []
   const segments: { cap: number; pipe: boolean; chain: string; a: { x: number; y: number }; b: { x: number; y: number } }[] = []
   const stations: { x: number; y: number }[] = []
+  // memo step 24: machines and their ports (belt Input0…/Output…, pipe PipeInputFactory…/PipeOutputFactory, power
+  // PowerInput/PowerConnection with wires), read from a 1.0 save; a port is connected when it names its partner
+  const list: (Omit<SaveMachine, 'beltIn' | 'beltOut' | 'pipeIn' | 'pipeOut' | 'power'> & { name: string })[] = []
+  const ports = new Map<string, number[]>() // parent → [beltIn c, t, beltOut c, t, pipeIn c, t, pipeOut c, t, power]
   // one pass, no copy of the object list (a big save's parse is already ~85× the file size in memory)
   for (const level of Object.values(save.levels)) {
     for (const o of level.objects ?? []) {
       const props = o.properties
+      const port = /\.(FGFactoryConnectionComponent|FGPipeConnectionFactory|FGPowerConnectionComponent)$/.exec(o.typePath)
+      if (port) {
+        const i = o.instanceName.lastIndexOf('.')
+        const parent = o.instanceName.slice(0, i), pn = o.instanceName.slice(i + 1)
+        const v = ports.get(parent) ?? [0, 0, 0, 0, 0, 0, 0, 0, 0]
+        const conn = port[1] === 'FGPowerConnectionComponent' ? ((props?.mWires?.values ?? []) as unknown[]).length > 0
+          : !!(props?.mConnectedComponent?.value as Ref | undefined)?.pathName
+        const k = port[1] === 'FGPowerConnectionComponent' ? 8 : /^PipeInput/.test(pn) ? 4 : /^PipeOutput/.test(pn) ? 6 : /^Input/.test(pn) ? 0 : /^Output/.test(pn) ? 2 : -1
+        if (k === 8) { if (conn) v[8] = 1 } else if (k >= 0) { v[k + 1]++; if (conn) v[k]++ }
+        ports.set(parent, v)
+        continue
+      }
+      {
+        const rec = (props?.mCurrentRecipe?.value as Ref | undefined)?.pathName
+        const t = o.transform?.translation
+        if (rec && t && /\/Buildable\/Factory\//.test(o.typePath)) {
+          list.push({ name: o.instanceName, recipe: short(rec), building: short(o.typePath), clock: clockOf(o), x: t.x / 100, y: t.y / 100 })
+        }
+      }
       const ref = props?.mExtractableResource?.value as Ref | undefined
       if (ref?.pathName) {
         const name = short(ref.pathName)
@@ -170,11 +203,15 @@ export function summarizeSave(save: ParsedSave, nodes: GeoNode[], sites: SitesDo
       }
     }
   }
+  const machineList: SaveMachine[] = list.map(({ name, ...m }) => {
+    const v = ports.get(name) ?? [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    return { ...m, beltIn: [v[0], v[1]], beltOut: [v[2], v[3]], pipeIn: [v[4], v[5]], pipeOut: [v[6], v[7]], power: v[8] > 0 }
+  })
   const h = save.header ?? {}
   const built = sites ? buildExisting(sites, nodes, extractors, purity, machines, segments, stations, recipeIds) : null
   return {
     session: h.sessionName ?? '', saveVersion: h.saveVersion ?? 0, buildVersion: h.buildVersion ?? 0, playHours: (h.playDurationSeconds ?? 0) / 3600,
-    tier, milestones, hub, extractors, unmatched, waterPumps, purity, built,
+    tier, milestones, hub, extractors, unmatched, waterPumps, purity, built, machineList,
   }
 }
 

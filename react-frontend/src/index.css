@@ -503,3 +503,8 @@ svg.belt { display: block; font-family: var(--font-ui); }
 html:lang(zh-CN) td, html:lang(zh-CN) th { word-break: keep-all; }
 .sidesection { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--rule); } .sidesection summary { cursor: pointer; font-weight: 600; margin-bottom: var(--s2); } .sidesection > button { margin: var(--s2) 0; }
 .tierplan { margin: var(--s3) 0; } .tierplan summary { cursor: pointer; font-weight: 600; } .tierplan input { width: 9em; }
+
+/* build progress against a save (memo step 24) */
+.buildprog { margin-top: var(--s3, 1rem); }
+.buildprog > summary h3 { display: inline; }
+.buildprog .filebtn { display: inline-flex; gap: .5em; align-items: center; margin: .3em 0; }

@@ -8,7 +8,7 @@ import { lang, t } from './i18n'
 import { Icon } from './Icon'
 import { haulCosts, stackOf, thresholdBelts, type GeoNode, type Purity, type SitesDoc, type Summary } from './geo/model.ts'
 import type { SweepEvent, SweepMeta, SweepOptions, SweepRow } from './geo/sweep.ts'
-import { NOT_MINING, type SaveSummary } from './geo/saveImport.ts'
+import { NOT_MINING, SAVE_MAX_MB, SAVE_TIMEOUT_S, SAVE_WARN_MB, type SaveSummary } from './geo/saveImport.ts'
 import './geo/map.css'
 import sitesJson from '../../data/satisfactory-geo/sites.json'
 import nodesJson from '../../data/satisfactory-geo/nodes.json'
@@ -637,7 +637,6 @@ const EXTRACTOR_NAME: Record<string, [string, string]> = {
   FrackingExtractor: ['Resource Well Extractor', '资源井提取器'], FrackingSmasher: ['Resource Well Pressurizer', '资源井加压器'], GeneratorGeoThermal: ['Geothermal Generator', '地热发电机'],
 }
 // MINE: the parse takes about 85× the file in memory (review, measured: 10.9 MB → 0.9 GB heap)
-const SAVE_WARN_MB = 25, SAVE_MAX_MB = 120, SAVE_TIMEOUT_S = 180
 
 /** The node edits a save owns, undone when the save is forgotten or replaced (hand-made edits it replaced come back). */
 function dropSave(p: GeoPrefs): GeoPrefs {
