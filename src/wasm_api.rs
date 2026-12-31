@@ -151,9 +151,22 @@ pub fn solve_start(settings_json: &str) -> String {
         let p = planner::plan(plan_data(&settings), &settings);
         return serde_json::json!({"done": true, "plan": p}).to_string();
     }
-    let (settings, scale) = planner::prepared_settings(plan_data(&settings), &settings);
+    let asked = settings;
+    let (mut settings, mut scale) = planner::prepared_settings(plan_data(&asked), &asked);
+    let mut started = planner::lp::start(plan_data(&settings), &settings);
+    if let (Some(k), planner::lp::Start::Done(p)) = (scale.filter(|k| *k > 0.0), &started) {
+        if p.status != planner::Status::Optimal {
+            // safety net: if the exact maximum still fails, try a hair less, as `planner::plan` does
+            let power_asked = asked.targets.iter().any(|u| u.item == planner::ELECTRICITY);
+            for t in settings.targets.iter_mut().filter(|t| t.item != planner::ELECTRICITY || power_asked) {
+                t.rate *= planner::HAIR;
+            }
+            scale = Some(k * planner::HAIR);
+            started = planner::lp::start(plan_data(&settings), &settings);
+        }
+    }
     SCALE.with(|c| c.set(scale));
-    match planner::lp::start(plan_data(&settings), &settings) {
+    match started {
         planner::lp::Start::Done(p) => serde_json::json!({"done": true, "plan": finish(p)}).to_string(),
         planner::lp::Start::Running(run) => {
             let out = update(&run, None);

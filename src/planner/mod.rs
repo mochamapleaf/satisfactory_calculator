@@ -496,7 +496,7 @@ pub fn max_output_scale(data: &GameData, settings: &PlanSettings) -> Option<f64>
             return None; // no limit binds (limits ignored or only unlimited resources)
         }
     }
-    while (hi - lo) / hi > 1e-4 {
+    while (hi - lo) / hi > 1e-6 {
         let mid = 0.5 * (lo + hi);
         if ok(mid) {
             lo = mid
@@ -507,13 +507,15 @@ pub fn max_output_scale(data: &GameData, settings: &PlanSettings) -> Option<f64>
     Some(lo)
 }
 
+/// Whole buildings may round some machine down a hair, so the exact maximum can have no plan: the
+/// first step down when that happens.
+pub const HAIR: f64 = 0.995;
+
 /// The settings the solver runs: self-power's Electricity row and the max-output scale folded in.
 pub fn prepared_settings(data: &GameData, settings: &PlanSettings) -> (PlanSettings, Option<f64>) {
     let mut s = self_powered_settings(data, settings);
     let scale = max_output_scale(data, settings);
     if let Some(k) = scale.filter(|k| *k > 0.0) {
-        // whole buildings may round some machine down a hair: 0.5 % headroom (MINE)
-        let k = k * 0.995;
         for t in s.targets.iter_mut().filter(|t| t.item != ELECTRICITY || settings.targets.iter().any(|u| u.item == ELECTRICITY)) {
             t.rate *= k;
         }
@@ -527,17 +529,18 @@ pub fn plan(data: &GameData, settings: &PlanSettings) -> Plan {
     let (mut s, mut scale) = prepared_settings(data, settings);
     let mut p = lp::solve(data, &s);
     // whole buildings with Somersloop / shard budgets can fall short of the continuous scale (review):
-    // step down until a plan exists
+    // step down until a plan exists (a hair first, then 10 % at a time)
     if let Some(k) = scale.filter(|k| *k > 0.0) {
         let mut f = 1.0;
-        for _ in 0..40 {
+        for i in 0..40 {
             if p.status == Status::Optimal {
                 break;
             }
-            f *= 0.9;
+            let down = if i == 0 { HAIR } else { 0.9 };
+            f *= down;
             let mut x = s.clone();
             for t in x.targets.iter_mut().filter(|t| t.item != ELECTRICITY || settings.targets.iter().any(|u| u.item == ELECTRICITY)) {
-                t.rate *= 0.9;
+                t.rate *= down;
             }
             s = x;
             p = lp::solve_quiet(data, &s);
@@ -558,8 +561,8 @@ pub fn finish_max_output(settings: &PlanSettings, scale: Option<f64>, p: &mut Pl
     }
     match scale {
         Some(k) if k > 0.0 => p.warnings.push(data::tr(
-            &format!("Max output: {:.4}× the target ratio, the most the resource limits, supplies and budgets allow.", k * 0.995),
-            &format!("最大产出：目标比例的 {:.4} 倍，资源上限、可用输入和预算允许的最大值。", k * 0.995),
+            &format!("Max output: {:.4}× the target ratio, the most the resource limits, supplies and budgets allow.", k),
+            &format!("最大产出：目标比例的 {:.4} 倍，资源上限、可用输入和预算允许的最大值。", k),
         )),
         // not plannable: the plan's own message says why
         Some(_) => {}

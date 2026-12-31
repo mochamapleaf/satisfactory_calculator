@@ -33,6 +33,9 @@ function run(payload: unknown): Promise<Report> {
   return new Promise(res => { waiting.set(id, out => res(JSON.parse(out) as Report)); worker!.postMessage({ id, fn: 'speedrun', json: JSON.stringify(payload) }) })
 }
 
+/** Ends a running calculation; the next one starts a fresh worker. */
+function stopRun() { worker?.terminate(); worker = null; waiting.clear() }
+
 /** 1:05 h, or 25 min. */
 const hm = (min: number) => {
   const m = Math.round(min)
@@ -58,6 +61,15 @@ export default function Speedrun({ data }: { data: GameData }) {
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { go() }, [])
+  const stop = () => { gen.current++; stopRun(); setBusy(false) }
+  const [secs, setSecs] = useState(0)
+  useEffect(() => {
+    if (!busy) return
+    const t0 = Date.now()
+    setSecs(0)
+    const id = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 1000)
+    return () => clearInterval(id)
+  }, [busy])
   const stale = !!r && !r.error && sentKey !== payload
   const limit = o.hours > 0 ? o.hours * 60 : Infinity
   const num = (x: number, d = 0) => fmt(x, d)
@@ -79,7 +91,8 @@ export default function Speedrun({ data }: { data: GameData }) {
         <label className="check"><input type="checkbox" checked={o.stockpile} onChange={e => set({ stockpile: e.target.checked })} /> {t('Stockpile what running factories keep making', '运转中的工厂持续囤货')}</label>
         <label className="check"><input type="checkbox" checked={o.mam_cost} onChange={e => set({ mam_cost: e.target.checked })} /> {t('Pay MAM research when first used', '首次用到时付 MAM 研究费用')}</label>
         <label>{t('Show what fits in (hours)', '看几小时内能爬到哪')}<input type="number" min={0} max={1000} step={1} value={o.hours} onChange={e => set({ hours: Math.max(0, +e.target.value || 0) })} /></label>
-        <button onClick={go} disabled={busy}>{busy ? t('Planning…', '规划中…') : t('Plan the climb', '规划爬科技')}</button>
+        <button onClick={go} disabled={busy}>{busy ? t(`Planning… ${secs} s`, `规划中… ${secs} 秒`) : t('Plan the climb', '规划爬科技')}</button>
+        {busy && <button onClick={stop}>{t('Stop', '停止')}</button>}
       </div>
       {r?.error && <p className="warn">{r.error}</p>}
       {stale && <p className="warn stale" role="status"><b>{t('Out of date', '结果已过期')}</b>{t(': settings changed. Press Plan the climb.', '：设置改了，按「规划爬科技」重新计算。')}</p>}

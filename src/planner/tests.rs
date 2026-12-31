@@ -1059,6 +1059,44 @@ fn max_output_scales_the_targets_to_the_limits() {
 }
 
 #[test]
+fn max_output_is_the_real_maximum() {
+    // 10 iron plates/min need 15 ore/min, so 30 ore/min allow exactly 2×; it used to answer 1.99×
+    let d = data();
+    for integer in [false, true] {
+        let mut s = settings(&[("Desc_IronPlate_C", 10.0)]);
+        s.resource_limits.insert("Desc_OreIron_C".into(), Some(30.0));
+        s.max_output = true;
+        s.integer = integer;
+        let p = plan(&d, &s);
+        assert_eq!(p.status, Status::Optimal, "{:?}", p.warnings);
+        let r = p.targets.iter().find(|t| t.item == "Desc_IronPlate_C").unwrap().rate;
+        assert!((r - 20.0).abs() < 1e-3 && r <= 20.0 + 1e-6, "integer {integer}: {r}");
+        assert!(p.warnings.iter().any(|w| w.contains("2.0000")), "{:?}", p.warnings);
+    }
+}
+
+/// How long max output takes with Somersloop / shard budgets: run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn max_output_budget_timing() {
+    let d = data();
+    for (item, sloops, shards) in [
+        ("Desc_Rotor_C", Some(3), None), ("Desc_Rotor_C", None, Some(5)), ("Desc_Motor_C", Some(2), Some(4)),
+        ("Desc_IronPlateReinforced_C", Some(5), None), ("Desc_ModularFrame_C", Some(1), Some(3)), ("Desc_Motor_C", None, None),
+    ] {
+        let mut s = settings(&[(item, 1.0)]);
+        s.resource_limits.insert("Desc_OreIron_C".into(), Some(600.0));
+        s.max_output = true;
+        s.somersloop_budget = sloops;
+        s.shard_budget = shards;
+        let t = std::time::Instant::now();
+        let p = plan(&d, &s);
+        eprintln!("TIMING {item} {sloops:?} {shards:?}: {:?} {} ms, {:?}", p.status, t.elapsed().as_millis(),
+            p.targets.first().map(|t| t.rate));
+    }
+}
+
+#[test]
 fn max_output_with_a_somersloop_budget_still_plans() {
     // review: a Somersloop budget made the scaled whole-building plan infeasible
     let d = data();
